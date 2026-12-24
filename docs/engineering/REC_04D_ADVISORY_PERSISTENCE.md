@@ -11,7 +11,7 @@
 - The exact original bytes are committed to the content-addressed evidence store before any source claims are appended.
 - Evidence IDs are deterministic for source identifier, advisory ID, raw-record hash, and acquisition time.
 - Claim IDs are deterministic for evidence ID, source path, claim kind, and value. A retry after partial failure is idempotent.
-- Each source claim links to its durable evidence ID, publisher, source path, and retrieval timestamp.
+- Each source claim links to its durable evidence ID, publisher, source path, and retrieval timestamp. Normalized version ranges are also appended as `version-range` claims, with a separate `fixed-version` claim for explicit fixed/exclusive-upper boundaries.
 - Source claims remain `source-reported`; persistence does not independently verify their truth.
 - Retrieval method is supplied by the collector or retained as `unknown`.
 - License status remains `unknown` unless a separate rights-review workflow updates it. Free-text license notes are retained as limitations.

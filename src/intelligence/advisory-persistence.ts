@@ -61,10 +61,39 @@ export async function persistAdvisoryIngestion(
   };
   const storedEvidence = await store.recordEvidence(evidence, rawRecordBytes);
 
+  const claimInputs: Array<{ kind: IntelligenceClaim["kind"]; value: unknown; sourcePath: string }> = [
+    ...advisory.claims.map(sourceClaim => ({
+      kind: sourceClaim.kind,
+      value: sourceClaim.value,
+      sourcePath: sourceClaim.sourcePath,
+    })),
+    ...advisory.versionRanges.map((range, index) => ({
+      kind: "version-range" as const,
+      value: range,
+      sourcePath: `versionRanges[${index}]`,
+    })),
+    ...advisory.versionRanges.flatMap((range, index) => {
+      const fixed = range.fixed ?? range.versionEndExcluding;
+      if (!fixed) return [];
+      const boundaryField = range.fixed ? "fixed" : "versionEndExcluding";
+      return [{
+        kind: "fixed-version" as const,
+        value: {
+          product: range.product,
+          version: fixed,
+          versionType: range.versionType ?? range.rangeType ?? "unknown",
+        },
+        sourcePath: `versionRanges[${index}].${boundaryField}`,
+      }];
+    }),
+  ];
+
   const storedClaims: IntelligenceClaim[] = [];
-  for (const sourceClaim of advisory.claims) {
+  for (const sourceClaim of claimInputs) {
+    const serializedValue = JSON.stringify(sourceClaim.value);
+    if (serializedValue === undefined) throw new Error("ADVISORY_CLAIM_VALUE_NOT_SERIALIZABLE");
     const claimKey = [
-      evidenceId, sourceClaim.sourcePath, sourceClaim.kind, sourceClaim.value,
+      evidenceId, sourceClaim.sourcePath, sourceClaim.kind, serializedValue,
     ].join("\0");
     const claim: IntelligenceClaim = {
       id: `advisory-claim:${sha256Hex(encoder.encode(claimKey))}`,
