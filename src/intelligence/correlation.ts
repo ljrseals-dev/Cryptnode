@@ -62,7 +62,7 @@ function splitCpeFields(value: string): string[] | null {
   let escaped = false;
   for (const character of value) {
     if (escaped) {
-      current += `\\\\${character}`;
+      current += "\\" + character;
       escaped = false;
     } else if (character === "\\") {
       escaped = true;
@@ -79,7 +79,7 @@ function splitCpeFields(value: string): string[] | null {
 }
 
 function decodeCpeField(value: string): string {
-  return value.replace(/\\\\(.)/g, "$1");
+  return value.replace(/\\(.)/g, "$1");
 }
 
 function parseCpe(value: string): ParsedCpe | null {
