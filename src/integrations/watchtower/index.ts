@@ -246,7 +246,7 @@ export async function runWatchtowerScan(request: WatchtowerScanRequest): Promise
   const inputDescriptorHash = createHash("sha256").update(JSON.stringify({ mode: request.mode, target })).digest("hex");
   const tempHome = await mkdtemp(join(tmpdir(), "cryptnode-watchtower-"));
   const databasePath = join(tempHome, "watchtower.db");
-  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: tempHome, USERPROFILE: tempHome, TMPDIR: tempHome, TMP: tempHome, TEMP: tempHome, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1" };
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH ?? process.env.Path ?? "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", HOME: tempHome, USERPROFILE: tempHome, TMPDIR: tempHome, TMP: tempHome, TEMP: tempHome, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1" };
   let status: WatchtowerScanResult["status"] = "error";
   let exitCode: number | null = null;
   let rawOutput = "";
