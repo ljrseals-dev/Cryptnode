@@ -10,7 +10,7 @@
 - Original source bytes are stored content-addressably under `blobs/sha256/<prefix>/<sha256>`.
 - Evidence metadata is retained in immutable, numbered event files under `events/`.
 - Each event carries a sequence, event ID, timestamp, previous-event hash, and SHA-256 event hash.
-- Event files are written to a temporary file, fsynced, atomically renamed, and the containing directory is synced where supported.
+- Event files are written to a temporary file, fsynced, atomically renamed, and the containing directory is synced where supported. If the post-rename directory sync fails, the writer is poisoned and must be closed/reopened before further operations.
 - Opening a store replays and verifies the full event chain and checks every referenced evidence blob.
 - Evidence IDs, claim IDs, and resolution IDs are immutable. Repeating an identical write is idempotent; conflicting reuse is rejected.
 - Claims require a previously stored source-evidence ID.

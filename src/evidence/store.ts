@@ -207,6 +207,8 @@ function applyEvent(state: StoreState, event: EvidenceStoreEvent): void {
 
 async function readAndVerifyState(root: string): Promise<StoreState> {
   const eventsPath = join(root, "events");
+  const eventsInfo = await lstat(eventsPath);
+  if (eventsInfo.isSymbolicLink() || !eventsInfo.isDirectory()) throw new Error("STORE_UNSAFE_EVENT_DIRECTORY");
   const names = await readdir(eventsPath);
   const eventNames: string[] = [];
   for (const name of names) {
@@ -219,7 +221,10 @@ async function readAndVerifyState(root: string): Promise<StoreState> {
   let previousHash: string | null = null;
   for (let index = 0; index < eventNames.length; index += 1) {
     const name = eventNames[index]!;
-    const raw = await readFile(join(eventsPath, name), "utf8");
+    const eventPath = join(eventsPath, name);
+    const eventInfo = await lstat(eventPath);
+    if (eventInfo.isSymbolicLink() || !eventInfo.isFile()) throw new Error(`STORE_EVENT_NOT_REGULAR_FILE: ${name}`);
+    const raw = await readFile(eventPath, "utf8");
     let parsed: unknown;
     try { parsed = JSON.parse(raw); }
     catch { throw new Error(`STORE_EVENT_JSON_INVALID: ${name}`); }
@@ -261,6 +266,7 @@ async function readAndVerifyState(root: string): Promise<StoreState> {
 
 export class EvidenceStore {
   private closed = false;
+  private poisoned = false;
 
   private constructor(
     private readonly root: string,
@@ -282,6 +288,7 @@ export class EvidenceStore {
     const eventsPath = join(root, "events");
     const blobRoot = join(root, "blobs", "sha256");
     await ensureDirectory(eventsPath);
+    await ensureDirectory(join(root, "blobs"));
     await ensureDirectory(blobRoot);
 
     const lockPath = join(root, ".writer.lock");
@@ -340,6 +347,7 @@ export class EvidenceStore {
 
   private assertOpen(): void {
     if (this.closed) throw new Error("STORE_CLOSED");
+    if (this.poisoned) throw new Error("STORE_DURABILITY_UNCERTAIN: close and reopen the store before further operations");
   }
 
   private blobPath(hash: string): string {
@@ -349,7 +357,11 @@ export class EvidenceStore {
 
   private async putBlob(bytes: Uint8Array, hash: string): Promise<void> {
     const destination = this.blobPath(hash);
-    const directory = join(this.root, "blobs", "sha256", hash.slice(0, 2));
+    const blobsPath = join(this.root, "blobs");
+    const shaRoot = join(blobsPath, "sha256");
+    const directory = join(shaRoot, hash.slice(0, 2));
+    await ensureDirectory(blobsPath);
+    await ensureDirectory(shaRoot);
     await ensureDirectory(directory);
     try {
       const existingInfo = await lstat(destination);
@@ -399,7 +411,12 @@ export class EvidenceStore {
       await handle.close();
     }
     await rename(temporary, finalPath);
-    await syncDirectory(eventsPath);
+    try {
+      await syncDirectory(eventsPath);
+    } catch (error) {
+      this.poisoned = true;
+      throw new Error(`STORE_EVENT_COMMIT_UNCERTAIN: ${error instanceof Error ? error.message : "directory sync failed"}`);
+    }
     return event;
   }
 
@@ -424,11 +441,24 @@ export class EvidenceStore {
     return cloneJson(record);
   }
 
+  private async readBlob(hash: string): Promise<Buffer> {
+    const blobsPath = join(this.root, "blobs");
+    const shaRoot = join(blobsPath, "sha256");
+    const prefix = join(shaRoot, hash.slice(0, 2));
+    await ensureDirectory(blobsPath);
+    await ensureDirectory(shaRoot);
+    await ensureDirectory(prefix);
+    const path = this.blobPath(hash);
+    const info = await lstat(path);
+    if (info.isSymbolicLink() || !info.isFile()) throw new Error("STORE_BLOB_NOT_REGULAR_FILE");
+    return readFile(path);
+  }
+
   async readEvidence(id: string): Promise<StoredEvidence | null> {
     this.assertOpen();
     const record = this.state.evidence.get(id);
     if (!record) return null;
-    const bytes = await readFile(this.blobPath(record.contentHash));
+    const bytes = await this.readBlob(record.contentHash);
     if (!verifyIntegrity(record, bytes)) throw new Error(`STORE_BLOB_INTEGRITY_FAILED: ${id}`);
     return { record: cloneJson(record), bytes: Uint8Array.from(bytes) };
   }
@@ -493,7 +523,7 @@ export class EvidenceStore {
     this.assertOpen();
     const rebuilt = await readAndVerifyState(this.root);
     for (const record of rebuilt.evidence.values()) {
-      const bytes = await readFile(this.blobPath(record.contentHash));
+      const bytes = await this.readBlob(record.contentHash);
       if (!verifyIntegrity(record, bytes)) throw new Error(`STORE_BLOB_INTEGRITY_FAILED: ${record.id}`);
     }
     if (rebuilt.events.length !== this.state.events.length ||
