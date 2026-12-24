@@ -14,7 +14,7 @@ Cryptnode is not a fresh scaffold. The current main branch contains the Grok Fou
 
 The previous Foundation Completion 03 and Implementation Matrix 03 documents are historical snapshots. Their statements that live advisory adapters were planned are superseded by the merged CN-05 implementation. However, the current advisory module is a set of pure normalizers—not live feed acquisition or durable storage.
 
-The most important verified integration gap remains: the existing `AuthorizationEngine` is not invoked by the Watchtower or God Hand adapter entry points before their subprocess creation. The README itself records this limitation. The next implementation priority is therefore authorization enforcement at both process-launch boundaries, followed by durable evidence persistence and correlation.
+The initial REC-04 inspection found that `AuthorizationEngine` was not invoked by Watchtower or God Hand before subprocess creation. That gap is now being addressed on `cryptnode/rec-04a-mandatory-adapter-authorization` (base `27fa91bf27f0f8635f4d60a9f2b7acede17f3eb7`, code head `d8412d55a9ff571686fa6690b716f43ccce7e485`; exact-head CI runs `51528082494` (Node/Python), `51528082440` (Watchtower fixture), and `51528082517` (God Hand fixture) all passed. The branch adds exact operation/path/root binding, requires an approval reference and expiring policy assertion, moves temporary workspace creation behind authorization, and adds deny-before-spawn tests. PR #24 remains open pending merge. The supplied authorization object is still a host assertion: there is no authenticated approval authority or trusted policy registry in this milestone. OS isolation and durable audit remain separate work.
 
 ## 2. Verified repository state
 
@@ -59,11 +59,11 @@ Status legend: IMPLEMENTED — VERIFIED, IMPLEMENTED — NOT VERIFIED, PARTIAL, 
 | Explicit vendor JSON mapping | IMPLEMENTED — VERIFIED (CI fixtures) | Same | Local schema mapping only; not a universal vendor-feed adapter. |
 | Live threat-feed acquisition | PLANNED | Explicitly excluded by PR #22 | Add allow-listed HTTPS collectors, pagination, rate limits, timeout, response caps, cache and SSRF/redirect controls. |
 | EPSS / GitHub Advisory / CWE adapters | PLANNED | Explicitly excluded by PR #22 | Add source-specific contracts and deterministic fixtures. |
-| Watchtower pinned adapter | IMPLEMENTED — VERIFIED (fixture CI evidence) | `src/integrations/watchtower/index.ts`, fixture workflow | It launches a child process; shared AuthorizationEngine is not wired into the invocation path. |
-| God Hand monitor/replay adapter | IMPLEMENTED — VERIFIED (fixture CI evidence) | `src/integrations/god-hand/index.ts`, fixture workflow | It launches a child process; shared AuthorizationEngine is not wired into the invocation path. |
-| Authorization engine | IMPLEMENTED — NOT VERIFIED as integrated control | `src/authorization/engine.ts`, tests | Default DENY engine exists, but standalone tests do not prove adapter enforcement. |
-| Authorization before Watchtower spawn | PLANNED / CRITICAL GAP | `runWatchtowerScan()` invokes `spawn` through helper without evaluating AuthorizationEngine | Add required authorization context and deny-before-side-effect tests. |
-| Authorization before God Hand spawn | PLANNED / CRITICAL GAP | `runGodHandReplay()` invokes subprocess helper without evaluating AuthorizationEngine | Same; include config, replay, output paths and exact operation in authorization scope. |
+| Watchtower pinned adapter | IMPLEMENTED — VERIFIED (fixture CI evidence); REC-04A gate verified by exact-head CI | `src/integrations/watchtower/index.ts` on REC-04A branch | Required authorization binding precedes temp workspace creation and child processes; CI passed on code head `d8412d55a9ff571686fa6690b716f43ccce7e485`. |
+| God Hand monitor/replay adapter | IMPLEMENTED — VERIFIED (fixture CI evidence); REC-04A gate pending CI | `src/integrations/god-hand/index.ts` on REC-04A branch | Required authorization binding precedes temp workspace creation and child processes; CI pending. |
+| Authorization engine | IMPLEMENTED — PARTIAL integration | `src/authorization/engine.ts`, new `adapter-gate.ts` | Adapter gate records DENY before side effects; host assertion is not authenticated and audit remains in-memory. |
+| Authorization before Watchtower spawn | IMPLEMENTED ON REC-04A BRANCH — CI VERIFIED | Required `authorization` and `workspaceRoot`; exact binding via `adapter-gate.ts` | Require exact-head CI and independent security review; integrate trusted approval authority later. |
+| Authorization before God Hand spawn | IMPLEMENTED ON REC-04A BRANCH — CI PENDING | Required `authorization` and `workspaceRoot`; exact binding includes checkout/config/replay/output | Require exact-head CI and independent security review; integrate trusted approval authority later. |
 | OS-enforced worker isolation | BLOCKED / PLANNED | Documentation states application checks are not sandboxing | Implement a separately tested worker boundary with namespaces/seccomp/cgroups where supported; fail closed otherwise. |
 | Static software supply-chain inventory | PLANNED | No complete SCA pipeline found | Read-only npm/Python manifests and lockfiles; no package execution/install. |
 | Hostile font/document inspection | PLANNED | No bounded inspection worker found | Isolated, resource-limited parser workers; preserve original bytes; no macros/scripts execution. |
@@ -75,7 +75,7 @@ Status legend: IMPLEMENTED — VERIFIED, IMPLEMENTED — NOT VERIFIED, PARTIAL, 
 
 ## 4. Important source-level integration finding
 
-The current Watchtower and God Hand adapter request interfaces do not carry a mandatory `AuthorizationRequest`. Their run functions validate paths and operational limits, then reach subprocess execution without calling `AuthorizationEngine.evaluate()`.
+The initial audit found that the Watchtower and God Hand request interfaces lacked mandatory authorization. REC-04A changes both request contracts to require an `AuthorizationRequest` and an existing `workspaceRoot`. Each run function now validates filesystem paths, evaluates the shared engine, checks exact operation/target/path/root equality, records the decision, and only then creates its temporary workspace or starts any child process. DENY throws before those side effects.
 
 The shared authorization engine currently provides:
 - default DENY for invalid/missing principal or policy;
@@ -91,11 +91,11 @@ Limitations:
 - the audit log is in-memory, not durable;
 - authorization must bind the exact requested target paths and operation, not merely a caller-supplied scope label.
 
-**Acceptance requirement for the next code PR:** no subprocess, temporary workspace creation, or other adapter side effect may occur until authorization is validated. DENY must be auditable and must result in zero child-process spawns. Both adapters need positive and negative tests.
+**REC-04A verification evidence:** exact-head CI passed on code head `d8412d55a9ff571686fa6690b716f43ccce7e485`: run `51528082494` passed Node/Python (53 Node tests); run `51528082440` passed the real pinned Watchtower fixture; run `51528082517` passed the pinned God Hand monitor replay. The new denial tests mock `spawn` and assert zero calls and no workspace creation for missing authorization. The adapter gate's audit is currently in-memory. The supplied authorization request is not an authenticated approval: a trusted authority/policy registry and durable audit are still required before treating this as a complete security boundary.
 
 ## 5. Corrected milestone ordering
 
-1. REC-04A — mandatory authorization enforcement in Watchtower and God Hand.
+1. REC-04A — mandatory authorization enforcement in Watchtower and God Hand (implementation branch open; exact-head CI passed; merge pending).
 2. REC-04B — durable evidence store and formal conflict-resolution events.
 3. REC-04C — advisory-to-software identity correlation and explicit version matching.
 4. REC-04D — live source acquisition with strict network controls.

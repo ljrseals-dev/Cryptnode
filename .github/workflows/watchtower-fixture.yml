@@ -3,6 +3,8 @@ name: Watchtower Pinned Fixture Integration
 on:
   pull_request:
     paths:
+      - "src/authorization/**"
+      - "tests/authorization/**"
       - "src/integrations/watchtower/**"
       - "tests/integrations/watchtower-fixture.mjs"
       - ".github/workflows/watchtower-fixture.yml"

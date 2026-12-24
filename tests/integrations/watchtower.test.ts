@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("node:child_process", () => ({ spawn: vi.fn(() => { throw new Error("unexpected child process"); }) }));
 import {
-  buildWatchtowerArgs, isPathWithinRoot, parseWatchtowerFindings, WATCHTOWER_PIN, WATCHTOWER_REPOSITORY
+  buildWatchtowerArgs, isPathWithinRoot, parseWatchtowerFindings, runWatchtowerScan, WATCHTOWER_PIN, WATCHTOWER_REPOSITORY
 } from "../../src/integrations/watchtower/index.js";
 
 describe("Watchtower integration contract", () => {
@@ -52,4 +57,25 @@ describe("Watchtower integration contract", () => {
     expect(() => parseWatchtowerFindings("{}")).toThrow("must be an array");
     expect(() => parseWatchtowerFindings('[{"id":"bad"}]')).toThrow("schema mismatch");
   });
+  it("denies missing authorization before creating workspace state or spawning a child", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cryptnode-wt-auth-test-"));
+    try {
+      const checkout = join(root, "checkout");
+      const workspaceRoot = join(root, "workspace");
+      const targetPath = join(root, "target.txt");
+      await mkdir(checkout);
+      await mkdir(workspaceRoot);
+      await writeFile(targetPath, "fixture");
+      vi.mocked(spawn).mockClear();
+      await expect(runWatchtowerScan({
+        checkoutPath: checkout, targetPath, allowedRoots: [root], workspaceRoot,
+        mode: "files", authorization: undefined as never,
+      })).rejects.toThrow(/AUTHORIZATION_DENIED/);
+      expect(spawn).not.toHaveBeenCalled();
+      expect(await readdir(workspaceRoot)).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
 });
