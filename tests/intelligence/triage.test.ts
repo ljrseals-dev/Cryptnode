@@ -152,6 +152,7 @@ describe("evidence-first inventory triage", () => {
           identity: { schemaVersion: "1.0.0", name: "Widget", vendor: "Acme", version: "1.5.0" },
         }],
       });
+      console.log("TRIAGE_KEV_CONFLICT_DEBUG", JSON.stringify({ cveEvidenceId: cve.evidence.id, findings: report.findings.map(finding => ({ source: finding.source, sourceEvidenceId: finding.sourceEvidenceId, advisoryId: finding.advisoryId, disposition: finding.correlationDisposition })) }));
       const cveFinding = report.findings.find(finding => finding.source === "cve-record");
       expect(cveFinding?.sourceEvidenceId).toBe(cve.evidence.id);
       expect(cveFinding?.sourceListedInCisaKev).toBe(true);
