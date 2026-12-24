@@ -64,7 +64,8 @@ export function enforceAdapterAuthorization(
     candidate.principal?.kind === "human" &&
     typeof candidate.approvalEvidenceId === "string" &&
     candidate.approvalEvidenceId.trim().length > 0 &&
-    typeof candidate.policy?.expiresAt === "string";
+    typeof candidate.policy?.expiresAt === "string" &&
+    candidate.policy.expiresAt.trim().length > 0;
 
   if (!exactBinding && decision.decision !== "DENY") {
     decision = {
