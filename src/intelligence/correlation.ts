@@ -21,7 +21,16 @@ export interface VersionRangeResult {
 export interface AdvisoryIdentityCorrelation {
   advisoryId: string;
   source: NormalizedAdvisory["source"];
+  sourceIdentifier: string;
+  canonicalUrl: string;
+  sourceRecordSha256: string;
+  sourceConfidence: NormalizedAdvisory["sourceConfidence"];
+  parserVersion: string;
+  ingestionStatus: NormalizedAdvisory["ingestionStatus"];
   identityName: string;
+  identityEcosystem?: string;
+  identityVendor?: string;
+  identityCpe?: string;
   identityVersion?: string;
   productMatch: ProductMatch;
   disposition: CorrelationDisposition;
@@ -299,6 +308,19 @@ export function matchAdvisoryToIdentity(
   const productMatch: ProductMatch = exact ? "exact" : candidate ? "candidate" :
     advisory.products.length === 0 && advisory.versionRanges.length === 0 ? "unknown" : "none";
 
+  const provenance = {
+    sourceIdentifier: advisory.sourceIdentifier,
+    canonicalUrl: advisory.canonicalUrl,
+    sourceRecordSha256: advisory.rawRecordSha256,
+    sourceConfidence: advisory.sourceConfidence,
+    parserVersion: advisory.parserVersion,
+    ingestionStatus: advisory.ingestionStatus,
+  };
+  const identityDetails = {
+    ...(isPackageIdentity(identity) ? { identityEcosystem: identity.ecosystem } : {}),
+    ...(!isPackageIdentity(identity) && identity.vendor ? { identityVendor: identity.vendor } : {}),
+    ...(identity.cpe ? { identityCpe: identity.cpe } : {}),
+  };
   const limitations = [
     "Correlation is source-scoped; a non-match does not prove the software is safe.",
     "Only exact versions and explicitly declared SemVer 2.0 ranges are evaluated.",
@@ -307,8 +329,8 @@ export function matchAdvisoryToIdentity(
   ];
   if (productMatch === "none") {
     return {
-      advisoryId: advisory.advisoryId, source: advisory.source,
-      identityName: identity.name,
+      advisoryId: advisory.advisoryId, source: advisory.source, ...provenance,
+      identityName: identity.name, ...identityDetails,
       ...(identity.version ? { identityVersion: identity.version } : {}),
       productMatch, disposition: "NO_PRODUCT_MATCH", rangeResults: [], limitations,
     };
