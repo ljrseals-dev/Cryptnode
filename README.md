@@ -13,22 +13,26 @@ Cryptnode is an evidence-first cybersecurity intelligence library for vulnerabil
 - Never claim a build, scan, test, or verification ran without evidence.
 
 ## Layout
-- src/core — shared validation and security primitives
-- src/evidence — provenance and integrity
-- src/intelligence — vulnerability intelligence contracts
-- src/integrations/contracts — isolated adapter contract
-- docs/acceptance — tool acceptance and pinning records
-- docs/audit — baseline, architecture, security, rollback
-- tests — executable acceptance tests
+- `src/core` — shared validation and security primitives
+- `src/evidence` — provenance and integrity
+- `src/intelligence` — vulnerability intelligence contracts
+- `src/integrations/contracts` — isolated adapter contract
+- `src/integrations/watchtower` — pinned Watchtower advisory scanner adapter
+- `docs/acceptance` — tool acceptance and pinning records
+- `docs/audit` — baseline, architecture, security, rollback
+- `tests` — executable acceptance tests
 
 ## Tooling candidates
 Priority: DawChecker_Security, Shift-Left, apple-cider, boy-scouts-agent-audit.
-Additional candidate: watchtower-pattern — advisory-only detection and human review; not an enforcement or authorization engine.
+Integrated advisory scanner: [watchtower-pattern](https://github.com/ljrseals-dev/watchtower-pattern), pinned at `057289c1d75f5ed2cfd94124aecc8fcb98eee8b5`.
 Optional: pentest_agent, StackAlign, Coding-agent, Offline-first-agent-pipeline.
 Bug-Tracer remains research-only and excluded from runtime dependencies pending independent cryptographic review.
 
+## Watchtower integration
+Cryptnode can invoke a separately checked-out, pinned Watchtower CLI for file, input, authentication, MCP, DAW/skill, CLAP, WAV/audio, and audio-call scans. Results are advisory-only and retain raw output and provenance. The adapter does not autonomously block, delete, quarantine, remediate, or contact third parties. See `docs/integrations/WATCHTOWER_PATTERN.md`.
+
 ## Status
-Foundation scaffold and tooling acceptance library. No production readiness is claimed. See docs/audit/IMPLEMENTATION_GAPS.md and docs/acceptance/PR1-IMPLEMENTATION-STATUS.md. Watchtower's acceptance is NOT RUN; see docs/acceptance/WORK_ORDER_WATCHTOWER_PATTERN.md.
+Foundation scaffold plus the Watchtower integration implementation. Build, typecheck, tests, and sandbox execution are pending until confirmed by CI. No production readiness is claimed. See `docs/audit/IMPLEMENTATION_GAPS.md` and `docs/acceptance/PR1-IMPLEMENTATION-STATUS.md`.
 
 ## License
 See LICENSE and NOTICE.md. Third-party code must not be copied or linked into runtime paths until license and provenance are reviewed.
