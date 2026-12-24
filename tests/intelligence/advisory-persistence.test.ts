@@ -67,7 +67,7 @@ describe("advisory ingestion persistence", () => {
 
       const reopened = await EvidenceStore.open(root);
       expect(reopened.listClaims("CVE-2026-11111")).toHaveLength(3);
-      expect(await reopened.verify()).toMatchObject({ eventCount: 3, evidenceCount: 1, claimCount: 2 });
+      expect(await reopened.verify()).toMatchObject({ eventCount: 4, evidenceCount: 1, claimCount: 3 });
       await reopened.close();
     } finally {
       await rm(root, { recursive: true, force: true });
