@@ -108,7 +108,7 @@ describe("evidence-first inventory triage", () => {
         kevEvidenceIds: [kev.evidence.id],
         ransomwareCampaignUse: "Known",
         ransomwareCampaignUseAssertions: ["Known"],
-        sourceSeverity: "HIGH",
+        sourceSeverity: "HIGH 8.1",
         reviewPriority: "urgent-human-review",
         recommendedIntervention: "URGENT_HUMAN_REVIEW_AND_VENDOR_MITIGATION",
         decision: { outcome: "INSUFFICIENT_EVIDENCE" },
@@ -152,7 +152,8 @@ describe("evidence-first inventory triage", () => {
           identity: { schemaVersion: "1.0.0", name: "Widget", vendor: "Acme", version: "1.5.0" },
         }],
       });
-      const cveFinding = report.findings.find(finding => finding.sourceEvidenceId === cve.evidence.id);
+      const cveFinding = report.findings.find(finding => finding.source === "cve-record");
+      expect(cveFinding?.sourceEvidenceId).toBe(cve.evidence.id);
       expect(cveFinding?.sourceListedInCisaKev).toBe(true);
       expect(cveFinding?.kevEvidenceIds).toHaveLength(2);
       expect(cveFinding?.ransomwareCampaignUse).toBeUndefined();
