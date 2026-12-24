@@ -157,12 +157,13 @@ export interface ReconstructedPersistedAdvisory {
 export function reconstructVerifiedPersistedAdvisory(
   store: EvidenceStore,
   evidenceId: string,
+  persistedClaims?: readonly IntelligenceClaim[],
 ): ReconstructedPersistedAdvisory {
   const evidence = store.listEvidence().find(record => record.id === evidenceId);
   if (!evidence) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
   const metadata = evidence.advisoryMetadata;
   if (!metadata) throw new Error("PERSISTED_EVIDENCE_IS_NOT_AN_ADVISORY");
-  const claims = store.listClaims().filter(claim => claim.sourceEvidenceId === evidenceId && claim.verification === "source-reported");
+  const claims = (persistedClaims ?? store.listClaims()).filter(claim => claim.sourceEvidenceId === evidenceId && claim.verification === "source-reported");
   if (claims.some(claim => claim.subjectId !== metadata.advisoryId ||
       claim.sourceName !== evidence.sourceOrganization || claim.observedAt !== evidence.acquiredAt ||
       claim.sourcePath === undefined)) {
