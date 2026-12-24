@@ -1,6 +1,6 @@
 # Repository Inventory — Integration Candidates
 
-**Status:** NOT RUN — current candidate commits and licenses must be inspected before adapter work.
+**Status:** NOT RUN — inclusion in this registry does not constitute acceptance.
 
 | ID | Repository | Intended role | Acceptance |
 |---|---|---|---|
@@ -13,5 +13,6 @@
 | OPT-G | ljrseals-dev/Coding-agent | Development tooling | NOT RUN |
 | OPT-H | ljrseals-dev/bug-tracer | Crypto research only | RESEARCH ONLY |
 | OPT-I | ljrseals-dev/Offline-first-agent-pipeline | Offline processing | NOT RUN |
+| TOOL-J | ljrseals-dev/watchtower-pattern | Read-only detection signals, evidence review, human triage | NOT RUN |
 
-No repository is accepted by inclusion in this table. Candidate names are references, not dependencies.
+No repository is accepted by inclusion in this table. Candidate names are references, not dependencies. Watchtower is advisory-only and must not become an enforcement or authorization authority.
