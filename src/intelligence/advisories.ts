@@ -32,7 +32,7 @@ export interface AdvisoryVersionRange {
 }
 
 export interface AdvisoryClaim {
-  kind: "severity" | "cvss-vector" | "affected-version" | "fixed-version" | "exploit-status" | "remediation";
+  kind: "severity" | "cvss-vector" | "affected-version" | "fixed-version" | "exploit-status" | "exploited-vulnerability" | "ransomware-campaign-use" | "remediation";
   value: string;
   sourcePath: string;
 }
@@ -412,9 +412,11 @@ export function ingestCisaKevEntry(
   const id = string(record.cveID);
   if (!id || !/^CVE-\d{4}-\d{4,}$/i.test(id)) throw new Error("CISA KEV entry requires a valid cveID");
   const product = [string(record.vendorProject), string(record.product)].filter(Boolean).join(":");
-  const claims: AdvisoryClaim[] = [];
+  const claims: AdvisoryClaim[] = [
+    { kind: "exploited-vulnerability", value: "listed-in-cisa-kev-catalog", sourcePath: "cveID" },
+  ];
   if (string(record.knownRansomwareCampaignUse)) {
-    claims.push({ kind: "exploit-status", value: string(record.knownRansomwareCampaignUse)!, sourcePath: "knownRansomwareCampaignUse" });
+    claims.push({ kind: "ransomware-campaign-use", value: string(record.knownRansomwareCampaignUse)!, sourcePath: "knownRansomwareCampaignUse" });
   }
   if (string(record.requiredAction)) {
     claims.push({ kind: "remediation", value: string(record.requiredAction)!, sourcePath: "requiredAction" });

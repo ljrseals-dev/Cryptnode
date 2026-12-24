@@ -22,6 +22,8 @@ export interface DecisionInput {
   sourceIdentityUnverified: boolean;
   /** True if evidence is considered stale by policy. */
   evidenceStale: boolean;
+  /** True when freshness has not been evaluated by a configured policy. */
+  evidenceFreshnessUnknown?: boolean;
   /** True if required fields are missing. */
   requiredFieldsMissing: boolean;
   /** True if the only supporting material is AI-generated. */
@@ -54,6 +56,9 @@ export function evaluateDecision(input: DecisionInput): DecisionResult {
   }
   if (input.evidenceStale) {
     reasons.push("Evidence is stale");
+  }
+  if (input.evidenceFreshnessUnknown) {
+    reasons.push("Evidence freshness has not been evaluated by policy");
   }
   if (input.requiredFieldsMissing) {
     reasons.push("Required fields are missing");

@@ -17,6 +17,7 @@ export * from "./integrations/contracts/index.js";
 export * from "./intelligence/claims.js";
 export * from "./intelligence/advisories.js";
 export * from "./intelligence/source-client.js";
+export * from "./intelligence/triage.js";
 export * from "./intelligence/advisory-persistence.js";
 export * from "./intelligence/correlation.js";
 export * from "./intelligence/models/index.js";

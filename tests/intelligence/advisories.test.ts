@@ -91,7 +91,10 @@ describe("provenance-preserving advisory ingestion", () => {
     expect(result.advisory.publishedAt).toBeUndefined();
     expect(result.advisory.versionRanges).toEqual([]);
     expect(result.advisory.claims).toContainEqual({
-      kind: "exploit-status", value: "Unknown", sourcePath: "knownRansomwareCampaignUse",
+      kind: "exploited-vulnerability", value: "listed-in-cisa-kev-catalog", sourcePath: "cveID",
+    });
+    expect(result.advisory.claims).toContainEqual({
+      kind: "ransomware-campaign-use", value: "Unknown", sourcePath: "knownRansomwareCampaignUse",
     });
   });
 

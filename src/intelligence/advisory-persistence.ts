@@ -144,17 +144,27 @@ export interface PersistedAdvisoryCorrelation {
  * append-only claims, then run the same source-scoped correlation function.
  * No raw source bytes are reinterpreted or fetched during this operation.
  */
-export async function correlatePersistedAdvisory(
+export interface ReconstructedPersistedAdvisory {
+  evidence: EvidenceRecord;
+  advisory: NormalizedAdvisory;
+}
+
+/**
+ * Reconstruct an advisory after the caller has verified the evidence store.
+ * Source-reported claims must remain linked to the same advisory, publisher,
+ * and acquisition event; malformed persisted ranges fail closed.
+ */
+export function reconstructVerifiedPersistedAdvisory(
   store: EvidenceStore,
   evidenceId: string,
-  identity: PackageIdentity | SoftwareIdentity,
-): Promise<PersistedAdvisoryCorrelation> {
-  await store.verify();
-  const evidence = store.listEvidence().find(record => record.id === evidenceId);
-  if (!evidence) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
+  persistedClaims?: readonly IntelligenceClaim[],
+  evidenceRecord?: EvidenceRecord,
+): ReconstructedPersistedAdvisory {
+  const evidence = evidenceRecord ?? store.listEvidence().find(record => record.id === evidenceId);
+  if (!evidence || evidence.id !== evidenceId) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
   const metadata = evidence.advisoryMetadata;
   if (!metadata) throw new Error("PERSISTED_EVIDENCE_IS_NOT_AN_ADVISORY");
-  const claims = store.listClaims().filter(claim => claim.sourceEvidenceId === evidenceId && claim.verification === "source-reported");
+  const claims = (persistedClaims ?? store.listClaims()).filter(claim => claim.sourceEvidenceId === evidenceId && claim.verification === "source-reported");
   if (claims.some(claim => claim.subjectId !== metadata.advisoryId ||
       claim.sourceName !== evidence.sourceOrganization || claim.observedAt !== evidence.acquiredAt ||
       claim.sourcePath === undefined)) {
@@ -220,9 +230,22 @@ export async function correlatePersistedAdvisory(
     ...(evidence.publishedAt ? { publishedAt: evidence.publishedAt } : {}),
     ...(evidence.documentRevision ? { modifiedAt: evidence.documentRevision } : {}),
   };
+  return { evidence, advisory };
+}
+
+/**
+ * Verify the complete append-only evidence store before correlating a persisted
+ * advisory. The source parser is not rerun and no network access occurs.
+ */
+export async function correlatePersistedAdvisory(
+  store: EvidenceStore,
+  evidenceId: string,
+  identity: PackageIdentity | SoftwareIdentity,
+): Promise<PersistedAdvisoryCorrelation> {
+  await store.verify();
+  const { advisory } = reconstructVerifiedPersistedAdvisory(store, evidenceId);
   return {
     evidenceId,
     correlation: matchAdvisoryToIdentity(advisory, identity),
   };
 }
-
