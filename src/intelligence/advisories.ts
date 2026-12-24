@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 export const ADVISORY_SCHEMA_VERSION = "1.0.0" as const;
-export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.1" as const;
+export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.2" as const;
 export const MAX_ADVISORY_RECORD_BYTES = 10 * 1024 * 1024;
 export const MAX_NVD_CONFIGURATION_DEPTH = 64;
 export const MAX_NVD_CONFIGURATION_NODES = 10_000;
@@ -14,8 +14,11 @@ export interface AdvisoryVersionRange {
   product: string;
   ecosystem?: string;
   packageName?: string;
+  packagePurl?: string;
   cpeCriteria?: string;
   version?: string;
+  versionType?: string;
+  rangeType?: string;
   introduced?: string;
   fixed?: string;
   lastAffected?: string;
@@ -262,7 +265,7 @@ export function ingestNvdCve(
     });
 }
 
-/** OSV schema adapter; version events remain source assertions and are not range-interpreted. */
+/** OSV schema adapter; event boundaries are grouped but original range type and markers remain explicit. */
 export function ingestOsvVulnerability(
   rawRecord: unknown,
   rawRecordBytes: Uint8Array,
@@ -278,15 +281,18 @@ export function ingestOsvVulnerability(
     const pkg = object(affected.package, "affected.package");
     const name = string(pkg.name);
     const ecosystem = string(pkg.ecosystem);
+    const packagePurl = string(pkg.purl);
     if (!name) continue;
-    products.push(ecosystem ? `${ecosystem}:${name}` : name);
+    const product = packagePurl ?? (ecosystem ? `${ecosystem}:${name}` : name);
+    products.push(product);
     for (const rawVersion of array(affected.versions)) {
       const exactVersion = string(rawVersion);
       if (exactVersion) {
         ranges.push({
-          product: ecosystem ? `${ecosystem}:${name}` : name,
+          product,
           packageName: name,
           ...(ecosystem ? { ecosystem } : {}),
+          ...(packagePurl ? { packagePurl } : {}),
           version: exactVersion,
           status: "source-listed-affected-version",
         });
@@ -294,25 +300,37 @@ export function ingestOsvVulnerability(
     }
     for (const rawRange of array(affected.ranges)) {
       const range = object(rawRange, "affected range");
+      const rangeType = string(range.type);
+      let openIntroduced: string | undefined;
+      const base = {
+        product,
+        packageName: name,
+        ...(ecosystem ? { ecosystem } : {}),
+        ...(packagePurl ? { packagePurl } : {}),
+        ...(rangeType ? { versionType: rangeType, rangeType } : {}),
+      };
       for (const rawEvent of array(range.events)) {
         const event = object(rawEvent, "range event");
         const introduced = string(event.introduced);
         const fixed = string(event.fixed);
         const lastAffected = string(event.last_affected);
         const limit = string(event.limit);
-        if (introduced || fixed || lastAffected || limit) {
+        if (introduced) {
+          if (openIntroduced !== undefined) ranges.push({ ...base, introduced: openIntroduced });
+          openIntroduced = introduced;
+        }
+        if (fixed || lastAffected || limit) {
           ranges.push({
-            product: ecosystem ? `${ecosystem}:${name}` : name,
-            packageName: name,
-            ...(ecosystem ? { ecosystem } : {}),
-            ...(introduced ? { introduced } : {}),
+            ...base,
+            introduced: openIntroduced ?? "0",
             ...(fixed ? { fixed } : {}),
             ...(lastAffected ? { lastAffected } : {}),
             ...(limit ? { limit } : {}),
-            ...(string(range.type) ? { status: string(range.type)! } : {}),
           });
+          openIntroduced = undefined;
         }
       }
+      if (openIntroduced !== undefined) ranges.push({ ...base, introduced: openIntroduced });
     }
   }
   const claims: AdvisoryClaim[] = [];
@@ -385,13 +403,17 @@ export function ingestCveRecord(
       const version = object(rawVersion, "CNA affected version");
       const versionValue = string(version.version);
       if (!versionValue) continue;
+      const lessThan = string(version.lessThan);
+      const lessThanOrEqual = string(version.lessThanOrEqual);
+      const versionType = string(version.versionType);
       ranges.push({
         product: label,
-        ...(string(version.lessThan) ? { versionEndExcluding: string(version.lessThan)! } : {}),
-        ...(string(version.lessThanOrEqual) ? { versionEndIncluding: string(version.lessThanOrEqual)! } : {}),
-        ...(string(version.status) ? { status: string(version.status)! } : {}),
-        ...(string(version.versionType) ? { ecosystem: string(version.versionType)! } : {}),
         version: versionValue,
+        ...(lessThan || lessThanOrEqual ? { introduced: versionValue } : {}),
+        ...(lessThan ? { versionEndExcluding: lessThan } : {}),
+        ...(lessThanOrEqual ? { versionEndIncluding: lessThanOrEqual } : {}),
+        ...(versionType ? { versionType } : {}),
+        ...(string(version.status) ? { status: string(version.status)! } : {}),
       });
     }
   }
@@ -434,15 +456,17 @@ export function ingestVendorAdvisory(
     const affected = object(rawProduct, "affectedProducts item");
     const name = string(affected.product);
     if (!name) continue;
-    products.push(name);
+    const productLabel = `${vendor}:${name}`;
+    products.push(productLabel);
     for (const rawRange of array(affected.versionRanges)) {
       const range = object(rawRange, "vendor version range");
       ranges.push({
-        product: name,
+        product: productLabel,
         ...(string(range.introduced) ? { introduced: string(range.introduced)! } : {}),
         ...(string(range.fixed) ? { fixed: string(range.fixed)! } : {}),
         ...(string(range.lessThan) ? { versionEndExcluding: string(range.lessThan)! } : {}),
         ...(string(range.lessThanOrEqual) ? { versionEndIncluding: string(range.lessThanOrEqual)! } : {}),
+        ...(string(range.versionType) ? { versionType: string(range.versionType)! } : {}),
         ...(string(range.status) ? { status: string(range.status)! } : {}),
       });
     }

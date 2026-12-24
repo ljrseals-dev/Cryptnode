@@ -67,7 +67,8 @@ describe("provenance-preserving advisory ingestion", () => {
     const { bytes } = input(raw);
     const result = ingestOsvVulnerability(raw, bytes, context);
     expect(result.advisory.products).toContain("npm:fixture-pkg");
-    expect(result.advisory.versionRanges.map((range) => range.version ?? range.introduced ?? range.fixed)).toEqual(["0.9.0", "1.0.0", "1.2.3"]);
+    expect(result.advisory.versionRanges).toHaveLength(2);
+    expect(result.advisory.versionRanges[1]).toMatchObject({ introduced: "1.0.0", fixed: "1.2.3", rangeType: "ECOSYSTEM", versionType: "ECOSYSTEM" });
     expect(result.advisory.sourceConfidence).toBe("community-curated");
   });
 
@@ -131,7 +132,8 @@ describe("provenance-preserving advisory ingestion", () => {
     const { bytes } = input(raw);
     const result = ingestVendorAdvisory(raw, bytes, context);
     expect(result.advisory.sourceIdentifier).toBe("vendor:acme");
-    expect(result.advisory.versionRanges[0]).toMatchObject({ introduced: "2.0", fixed: "2.1" });
+    expect(result.advisory.products).toContain("Acme:Widget");
+    expect(result.advisory.versionRanges[0]).toMatchObject({ product: "Acme:Widget", introduced: "2.0", fixed: "2.1" });
   });
 
   it("returns a defensive copy of exact source bytes and rejects mismatched bytes", () => {
