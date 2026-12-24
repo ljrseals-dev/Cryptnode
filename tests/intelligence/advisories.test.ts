@@ -57,6 +57,7 @@ describe("provenance-preserving advisory ingestion", () => {
       modified: "2026-12-02T00:00:00Z",
       affected: [{
         package: { ecosystem: "npm", name: "fixture-pkg" },
+        versions: ["0.9.0"],
         ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "1.0.0" }, { fixed: "1.2.3" }] }],
       }],
       severity: [{ type: "CVSS_V3", score: "CVSS:3.1/AV:N/AC:L" }],
@@ -64,7 +65,7 @@ describe("provenance-preserving advisory ingestion", () => {
     const { bytes } = input(raw);
     const result = ingestOsvVulnerability(raw, bytes, context);
     expect(result.advisory.products).toContain("npm:fixture-pkg");
-    expect(result.advisory.versionRanges.map((range) => range.introduced ?? range.fixed)).toEqual(["1.0.0", "1.2.3"]);
+    expect(result.advisory.versionRanges.map((range) => range.version ?? range.introduced ?? range.fixed)).toEqual(["0.9.0", "1.0.0", "1.2.3"]);
     expect(result.advisory.sourceConfidence).toBe("community-curated");
   });
 
@@ -103,7 +104,7 @@ describe("provenance-preserving advisory ingestion", () => {
         affected: [{ vendor: "Acme", product: "Widget", versions: [{
           version: "1.0", lessThan: "1.5", status: "affected", versionType: "semver",
         }] }],
-        metrics: [{ cvssV3_1: { baseScore: 7.5, baseSeverity: "HIGH", vectorString: "CVSS:3.1/AV:N" } }],
+        metrics: [{ cvssV3_1: { baseScore: 7.5, baseSeverity: "HIGH", vectorString: "CVSS:3.1/AV:N" }, cvssV4_0: { baseScore: 8.2, baseSeverity: "HIGH", vectorString: "CVSS:4.0/AV:N" } }],
       } },
     };
     const { bytes } = input(raw);
@@ -112,6 +113,7 @@ describe("provenance-preserving advisory ingestion", () => {
     expect(result.advisory.versionRanges[0]).toMatchObject({
       product: "Acme:Widget", version: "1.0", versionEndExcluding: "1.5", status: "affected",
     });
+    expect(result.advisory.claims.filter((claim) => claim.kind === "cvss-vector")).toHaveLength(2);
     expect(result.advisory.claims.some((claim) => claim.kind === "severity")).toBe(true);
   });
 
@@ -144,5 +146,6 @@ describe("provenance-preserving advisory ingestion", () => {
     const { bytes } = input(raw);
     expect(() => ingestVendorAdvisory(raw, bytes, { ...context, canonicalUrl: "http://example.org/a" })).toThrow(/HTTPS/);
     expect(() => ingestVendorAdvisory(raw, bytes, { ...context, licenseTermsNote: "" })).toThrow(/licenseTermsNote/);
+    expect(() => ingestVendorAdvisory({ ...raw, publishedAt: "not-a-date" }, new TextEncoder().encode(JSON.stringify({ ...raw, publishedAt: "not-a-date" })), context)).toThrow(/timestamp/);
   });
 });
