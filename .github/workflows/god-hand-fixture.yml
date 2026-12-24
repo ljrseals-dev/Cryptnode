@@ -1,0 +1,50 @@
+name: God Hand Pinned Monitor Fixture
+
+on:
+  pull_request:
+    paths:
+      - "src/integrations/god-hand/**"
+      - "tests/integrations/god-hand-fixture.mjs"
+      - ".github/workflows/god-hand-fixture.yml"
+      - "package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  monitor-replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Checkout pinned God Hand
+        env:
+          GOD_HAND_PIN: "d6e97b49d0d0614504786aa172e3703694b6af9d"
+        run: |
+          git clone --no-checkout https://github.com/ljrseals-dev/God-Hand.git "$RUNNER_TEMP/god-hand"
+          git -C "$RUNNER_TEMP/god-hand" checkout --detach "$GOD_HAND_PIN"
+          test "$(git -C "$RUNNER_TEMP/god-hand" rev-parse HEAD)" = "$GOD_HAND_PIN"
+          test -z "$(git -C "$RUNNER_TEMP/god-hand" status --porcelain)"
+      - name: Install pinned God Hand in isolated Python environment
+        run: |
+          python -m venv "$RUNNER_TEMP/godhand-venv"
+          "$RUNNER_TEMP/godhand-venv/bin/pip" install --no-deps "$RUNNER_TEMP/god-hand"
+          "$RUNNER_TEMP/godhand-venv/bin/pip" install "PyYAML>=6.0"
+      - name: Install Cryptnode dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build and test Cryptnode
+        run: |
+          npm run build
+          npm run typecheck
+          npm test
+      - name: Execute pinned God Hand replay in monitor-only mode
+        env:
+          GOD_HAND_CHECKOUT: "$RUNNER_TEMP/god-hand"
+          PYTHON: "$RUNNER_TEMP/godhand-venv/bin/python"
+        run: node tests/integrations/god-hand-fixture.mjs
