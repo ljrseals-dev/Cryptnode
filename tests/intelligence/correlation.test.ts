@@ -45,6 +45,25 @@ describe("source-scoped advisory identity correlation", () => {
     expect(matchAdvisoryToIdentity(advisory, packageIdentity({ version: "1.2.4" })).disposition).toBe("OUTSIDE_SOURCE_DECLARED_AFFECTED_RANGES");
   });
 
+  it("requires exact package URLs when the source supplies a PURL namespace", () => {
+    const advisory = normalize({
+      id: "OSV-PURL-FIXTURE",
+      affected: [{ package: {
+        ecosystem: "npm", name: "@acme/widget", purl: "pkg:npm/%40acme/widget",
+      }, versions: ["1.2.3"] }],
+    }, ingestOsvVulnerability);
+    const exact = packageIdentity({
+      name: "@acme/widget", version: "1.2.3", purl: "pkg:npm/%40acme/widget",
+    });
+    const different = packageIdentity({
+      name: "@acme/widget", version: "1.2.3", purl: "pkg:npm/%40other/widget",
+    });
+    const missing = packageIdentity({ name: "@acme/widget", version: "1.2.3" });
+    expect(matchAdvisoryToIdentity(advisory, exact).disposition).toBe("SOURCE_ASSERTS_AFFECTED");
+    expect(matchAdvisoryToIdentity(advisory, different).disposition).toBe("NO_PRODUCT_MATCH");
+    expect(matchAdvisoryToIdentity(advisory, missing).disposition).toBe("PRODUCT_MATCH_VERSION_UNKNOWN");
+  });
+
   it("keeps unsupported OSV ecosystem ranges unknown", () => {
     const advisory = normalize({
       id: "OSV-FIXTURE-3",

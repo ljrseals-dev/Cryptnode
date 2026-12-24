@@ -30,6 +30,7 @@ export interface AdvisoryIdentityCorrelation {
   identityName: string;
   identityEcosystem?: string;
   identityVendor?: string;
+  identityPurl?: string;
   identityCpe?: string;
   identityVersion?: string;
   productMatch: ProductMatch;
@@ -170,6 +171,10 @@ function productLabelMatch(label: string, identity: AdvisoryIdentity): ProductMa
   const normalized = lower(label);
   const name = lower(identity.name);
   if (!normalized) return "unknown";
+  if (normalized.startsWith("pkg:")) {
+    if (!identity.purl) return "candidate";
+    return identity.purl === label ? "exact" : "none";
+  }
   if (normalized === name) return "candidate";
   const separator = normalized.indexOf(":");
   if (separator < 0) return "none";
@@ -186,6 +191,11 @@ function productLabelMatch(label: string, identity: AdvisoryIdentity): ProductMa
 }
 
 function rangeProductMatch(range: AdvisoryVersionRange, identity: AdvisoryIdentity): ProductMatch {
+  if (range.packagePurl) {
+    if (!identity.purl) return "candidate";
+    if (identity.purl !== range.packagePurl) return "none";
+    return "exact";
+  }
   if (range.packageName) {
     if (lower(range.packageName) !== lower(identity.name)) return "none";
     if (range.ecosystem && isPackageIdentity(identity) &&
@@ -325,6 +335,7 @@ export function matchAdvisoryToIdentity(
   const identityDetails = {
     ...(isPackageIdentity(identity) ? { identityEcosystem: identity.ecosystem } : {}),
     ...(!isPackageIdentity(identity) && identity.vendor ? { identityVendor: identity.vendor } : {}),
+    ...(identity.purl ? { identityPurl: identity.purl } : {}),
     ...(identityCpe(identity) ? { identityCpe: identityCpe(identity)! } : {}),
   };
   const limitations = [

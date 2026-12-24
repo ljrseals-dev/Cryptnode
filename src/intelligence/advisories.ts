@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 export const ADVISORY_SCHEMA_VERSION = "1.0.0" as const;
-export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.1" as const;
+export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.2" as const;
 export const MAX_ADVISORY_RECORD_BYTES = 10 * 1024 * 1024;
 export const MAX_NVD_CONFIGURATION_DEPTH = 64;
 export const MAX_NVD_CONFIGURATION_NODES = 10_000;
@@ -14,6 +14,7 @@ export interface AdvisoryVersionRange {
   product: string;
   ecosystem?: string;
   packageName?: string;
+  packagePurl?: string;
   cpeCriteria?: string;
   version?: string;
   versionType?: string;
@@ -302,6 +303,7 @@ export function ingestOsvVulnerability(
         product: ecosystem ? `${ecosystem}:${name}` : name,
         packageName: name,
         ...(ecosystem ? { ecosystem } : {}),
+        ...(packagePurl ? { packagePurl } : {}),
         ...(rangeType ? { versionType: rangeType, rangeType } : {}),
       };
       for (const rawEvent of array(range.events)) {
