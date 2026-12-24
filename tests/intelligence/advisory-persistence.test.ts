@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EvidenceStore } from "../../src/evidence/store.js";
-import { ingestCisaKevEntry, type AdvisoryIngestionContext } from "../../src/intelligence/advisories.js";
+import { ingestCisaKevEntry, ingestCveRecord, type AdvisoryIngestionContext } from "../../src/intelligence/advisories.js";
 import { persistAdvisoryIngestion } from "../../src/intelligence/advisory-persistence.js";
 
 function cisaIngestion(retrievalMethod: AdvisoryIngestionContext["retrievalMethod"] = "api") {
@@ -66,6 +66,54 @@ describe("advisory ingestion persistence", () => {
       expect(reopened.listClaims("CVE-2026-11111")).toHaveLength(2);
       expect(await reopened.verify()).toMatchObject({ eventCount: 3, evidenceCount: 1, claimCount: 2 });
       await reopened.close();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("persists CVE 5.x version ranges and explicit fixed boundaries as attributed claims", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cryptnode-advisory-version-claims-"));
+    try {
+      const store = await EvidenceStore.open(root);
+      const record = {
+        cveMetadata: { cveId: "CVE-2026-22222", datePublished: "2026-12-20T00:00:00.000Z" },
+        containers: { cna: {
+          providerMetadata: { shortName: "ACME" },
+          affected: [{ vendor: "Acme", product: "Widget", versions: [{
+            version: "1.0.0", lessThan: "2.0.0", versionType: "semver", status: "affected",
+          }] }],
+          metrics: [{ cvssV3_1: {
+            vectorString: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            baseSeverity: "CRITICAL", baseScore: 9.8,
+          } }],
+        } },
+      };
+      const bytes = new TextEncoder().encode(JSON.stringify(record));
+      const ingestion = ingestCveRecord(record, bytes, {
+        canonicalUrl: "https://www.cve.org/CVERecord?id=CVE-2026-22222",
+        retrievedAt: "2026-12-24T12:00:00.000Z",
+        retrievalMethod: "api",
+        licenseTermsNote: "CVE record terms not independently reviewed.",
+      });
+      const persisted = await persistAdvisoryIngestion(store, ingestion);
+      const kinds = persisted.claims.map(claim => claim.kind);
+      expect(kinds).toContain("cvss-vector");
+      expect(kinds).toContain("severity");
+      expect(kinds).toContain("version-range");
+      expect(kinds).toContain("fixed-version");
+      const rangeClaim = persisted.claims.find(claim => claim.kind === "version-range");
+      expect(rangeClaim).toMatchObject({
+        sourcePath: "versionRanges[0]",
+        sourceEvidenceId: persisted.evidence.id,
+        verification: "source-reported",
+      });
+      const fixedClaim = persisted.claims.find(claim => claim.kind === "fixed-version");
+      expect(fixedClaim).toMatchObject({
+        sourcePath: "versionRanges[0].versionEndExcluding",
+        value: { product: "Acme:Widget", version: "2.0.0", versionType: "semver" },
+      });
+      expect(await store.verify()).toMatchObject({ eventCount: 5, claimCount: 4, evidenceCount: 1 });
+      await store.close();
     } finally {
       await rm(root, { recursive: true, force: true });
     }
