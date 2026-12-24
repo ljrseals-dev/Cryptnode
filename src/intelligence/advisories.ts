@@ -1,0 +1,416 @@
+import { createHash } from "node:crypto";
+
+export const ADVISORY_SCHEMA_VERSION = "1.0.0" as const;
+export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.0" as const;
+
+export type AdvisorySource = "nvd" | "osv" | "cisa-kev" | "cve-record" | "vendor";
+export type SourceConfidence = "authoritative-source" | "vendor-source" | "community-curated" | "unknown";
+export type IngestionStatus = "ingested" | "partial" | "rejected";
+
+export interface AdvisoryVersionRange {
+  product: string;
+  ecosystem?: string;
+  packageName?: string;
+  cpeCriteria?: string;
+  introduced?: string;
+  fixed?: string;
+  lastAffected?: string;
+  versionStartIncluding?: string;
+  versionStartExcluding?: string;
+  versionEndIncluding?: string;
+  versionEndExcluding?: string;
+  status?: string;
+}
+
+export interface AdvisoryClaim {
+  kind: "severity" | "cvss-vector" | "affected-version" | "fixed-version" | "exploit-status" | "remediation";
+  value: string;
+  sourcePath: string;
+}
+
+export interface NormalizedAdvisory {
+  schemaVersion: typeof ADVISORY_SCHEMA_VERSION;
+  source: AdvisorySource;
+  sourceIdentifier: string;
+  advisoryId: string;
+  canonicalUrl: string;
+  publisher: string;
+  publishedAt?: string;
+  modifiedAt?: string;
+  retrievedAt: string;
+  products: readonly string[];
+  versionRanges: readonly AdvisoryVersionRange[];
+  claims: readonly AdvisoryClaim[];
+  sourceConfidence: SourceConfidence;
+  rawRecordSha256: string;
+  parserVersion: typeof ADVISORY_PARSER_VERSION;
+  licenseTermsNote: string;
+  ingestionStatus: IngestionStatus;
+  limitations: readonly string[];
+}
+
+export interface AdvisoryIngestionResult {
+  advisory: NormalizedAdvisory;
+  /** Exact original bytes; callers must persist these before treating ingestion as durable. */
+  rawRecordBytes: Uint8Array;
+}
+
+export interface AdvisoryIngestionContext {
+  /** Exact canonical source URL supplied by the collector; no URL is synthesized. */
+  canonicalUrl: string;
+  retrievedAt: string;
+  licenseTermsNote: string;
+}
+
+type JsonObject = Record<string, unknown>;
+
+function object(value: unknown, path: string): JsonObject {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${path} must be an object`);
+  }
+  return value as JsonObject;
+}
+
+function string(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function array(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function iso(value: unknown): string | undefined {
+  const candidate = string(value);
+  return candidate && Number.isFinite(Date.parse(candidate)) ? candidate : undefined;
+}
+
+function requireIso(value: string, field: string): void {
+  if (!Number.isFinite(Date.parse(value))) throw new Error(`${field} must be an ISO-compatible timestamp`);
+}
+
+function validateContext(context: AdvisoryIngestionContext): void {
+  let url: URL;
+  try {
+    url = new URL(context.canonicalUrl);
+  } catch {
+    throw new Error("canonicalUrl must be an absolute HTTPS URL");
+  }
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("canonicalUrl must be HTTPS and must not contain credentials");
+  }
+  requireIso(context.retrievedAt, "retrievedAt");
+  if (!context.licenseTermsNote.trim()) throw new Error("licenseTermsNote is required; use an explicit unknown note when unresolved");
+}
+
+function textAt(value: unknown, path: string): string | undefined {
+  const candidate = string(value);
+  if (candidate) return candidate;
+  if (value !== undefined && value !== null) return undefined;
+  return undefined;
+}
+
+function build(
+  source: AdvisorySource,
+  sourceIdentifier: string,
+  advisoryId: string,
+  publisher: string,
+  confidence: SourceConfidence,
+  rawRecord: unknown,
+  rawRecordBytes: Uint8Array,
+  context: AdvisoryIngestionContext,
+  details: {
+    publishedAt?: string;
+    modifiedAt?: string;
+    products?: string[];
+    versionRanges?: AdvisoryVersionRange[];
+    claims?: AdvisoryClaim[];
+    limitations?: string[];
+  },
+): AdvisoryIngestionResult {
+  validateContext(context);
+  if (!sourceIdentifier || !advisoryId || !publisher) throw new Error("source identifier, advisory ID, and publisher are required");
+  if (!(rawRecordBytes instanceof Uint8Array) || rawRecordBytes.byteLength === 0) {
+    throw new Error("rawRecordBytes must contain the exact non-empty source response bytes");
+  }
+  // Ensure the bytes and parsed object are not accidentally unrelated.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(rawRecordBytes));
+  } catch {
+    throw new Error("rawRecordBytes must contain valid UTF-8 JSON");
+  }
+  if (JSON.stringify(parsed) !== JSON.stringify(rawRecord)) {
+    throw new Error("rawRecord must be the parsed value of rawRecordBytes");
+  }
+  const publishedAt = details.publishedAt;
+  const modifiedAt = details.modifiedAt;
+  if (publishedAt) requireIso(publishedAt, "publishedAt");
+  if (modifiedAt) requireIso(modifiedAt, "modifiedAt");
+  const versionRanges = details.versionRanges ?? [];
+  const products = [...new Set([...(details.products ?? []), ...versionRanges.map((range) => range.product)].filter(Boolean))];
+  const limitations = [...(details.limitations ?? [])];
+  const status: IngestionStatus = products.length === 0 && versionRanges.length === 0
+    ? "partial"
+    : "ingested";
+  if (status === "partial") limitations.push("No affected product or version range was supplied by the source record.");
+  const advisory: NormalizedAdvisory = {
+    schemaVersion: ADVISORY_SCHEMA_VERSION,
+    source,
+    sourceIdentifier,
+    advisoryId,
+    canonicalUrl: context.canonicalUrl,
+    publisher,
+    retrievedAt: context.retrievedAt,
+    products,
+    versionRanges,
+    claims: details.claims ?? [],
+    sourceConfidence: confidence,
+    rawRecordSha256: createHash("sha256").update(rawRecordBytes).digest("hex"),
+    parserVersion: ADVISORY_PARSER_VERSION,
+    licenseTermsNote: context.licenseTermsNote,
+    ingestionStatus: status,
+    limitations,
+    ...(publishedAt ? { publishedAt } : {}),
+    ...(modifiedAt ? { modifiedAt } : {}),
+  };
+  return { advisory, rawRecordBytes: new Uint8Array(rawRecordBytes) };
+}
+
+/** NVD CVE API 2.0 single-entry adapter. It preserves CPE version-bound fields verbatim. */
+export function ingestNvdCve(
+  rawRecord: unknown,
+  rawRecordBytes: Uint8Array,
+  context: AdvisoryIngestionContext,
+): AdvisoryIngestionResult {
+  const root = object(rawRecord, "NVD record");
+  const cve = object(root.cve, "cve");
+  const id = string(cve.id);
+  if (!id || !/^CVE-\d{4}-\d{4,}$/i.test(id)) throw new Error("NVD record has no valid CVE ID");
+  const descriptions = array(cve.descriptions);
+  const products: string[] = [];
+  const ranges: AdvisoryVersionRange[] = [];
+  const visit = (nodes: unknown[]): void => {
+    for (const rawNode of nodes) {
+      const node = object(rawNode, "configuration node");
+      for (const rawMatch of array(node.cpeMatch)) {
+        const match = object(rawMatch, "cpeMatch");
+        const criteria = string(match.criteria);
+        if (!criteria) continue;
+        const parts = criteria.split(":");
+        const product = parts.length >= 5 ? `${parts[3]}:${parts[4]}` : criteria;
+        products.push(product);
+        const range: AdvisoryVersionRange = {
+          product,
+          cpeCriteria: criteria,
+          ...(string(match.versionStartIncluding) ? { versionStartIncluding: string(match.versionStartIncluding)! } : {}),
+          ...(string(match.versionStartExcluding) ? { versionStartExcluding: string(match.versionStartExcluding)! } : {}),
+          ...(string(match.versionEndIncluding) ? { versionEndIncluding: string(match.versionEndIncluding)! } : {}),
+          ...(string(match.versionEndExcluding) ? { versionEndExcluding: string(match.versionEndExcluding)! } : {}),
+          ...(typeof match.vulnerable === "boolean" ? { status: match.vulnerable ? "vulnerable" : "not-marked-vulnerable" } : {}),
+        };
+        ranges.push(range);
+      }
+      visit(array(node.nodes));
+    }
+  };
+  visit(array(cve.configurations));
+  const metrics = object(cve.metrics ?? {}, "metrics");
+  const claims: AdvisoryClaim[] = [];
+  for (const key of ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]) {
+    for (const rawMetric of array(metrics[key])) {
+      const metric = object(rawMetric, key);
+      const data = object(metric.cvssData ?? {}, `${key}.cvssData`);
+      const score = typeof data.baseScore === "number" ? String(data.baseScore) : undefined;
+      const severity = string(data.baseSeverity);
+      const vector = string(data.vectorString);
+      if (score || severity) claims.push({ kind: "severity", value: [severity, score].filter(Boolean).join(" "), sourcePath: `cve.metrics.${key}` });
+      if (vector) claims.push({ kind: "cvss-vector", value: vector, sourcePath: `cve.metrics.${key}.cvssData.vectorString` });
+    }
+  }
+  return build("nvd", "nvd-cve-api-2.0", id, "National Vulnerability Database (NIST)", "authoritative-source",
+    rawRecord, rawRecordBytes, context, {
+      ...(iso(cve.published) ? { publishedAt: iso(cve.published)! } : {}),
+      ...(iso(cve.lastModified) ? { modifiedAt: iso(cve.lastModified)! } : {}),
+      products, versionRanges: ranges, claims,
+      limitations: descriptions.length === 0 ? ["NVD description was absent from this record."] : [],
+    });
+}
+
+/** OSV schema adapter; version events remain source assertions and are not range-interpreted. */
+export function ingestOsvVulnerability(
+  rawRecord: unknown,
+  rawRecordBytes: Uint8Array,
+  context: AdvisoryIngestionContext,
+): AdvisoryIngestionResult {
+  const record = object(rawRecord, "OSV record");
+  const id = string(record.id);
+  if (!id) throw new Error("OSV record ID is required");
+  const products: string[] = [];
+  const ranges: AdvisoryVersionRange[] = [];
+  for (const rawAffected of array(record.affected)) {
+    const affected = object(rawAffected, "affected");
+    const pkg = object(affected.package, "affected.package");
+    const name = string(pkg.name);
+    const ecosystem = string(pkg.ecosystem);
+    if (!name) continue;
+    products.push(ecosystem ? `${ecosystem}:${name}` : name);
+    for (const rawRange of array(affected.ranges)) {
+      const range = object(rawRange, "affected range");
+      for (const rawEvent of array(range.events)) {
+        const event = object(rawEvent, "range event");
+        const introduced = string(event.introduced);
+        const fixed = string(event.fixed);
+        const lastAffected = string(event.last_affected);
+        const limit = string(event.limit);
+        if (introduced || fixed || lastAffected || limit) {
+          ranges.push({
+            product: ecosystem ? `${ecosystem}:${name}` : name,
+            packageName: name,
+            ...(ecosystem ? { ecosystem } : {}),
+            ...(introduced ? { introduced } : {}),
+            ...(fixed ? { fixed } : {}),
+            ...(lastAffected ? { lastAffected } : {}),
+            ...(limit ? { status: `limit:${limit}` } : {}),
+            ...(string(range.type) ? { status: string(range.type)! } : {}),
+          });
+        }
+      }
+    }
+  }
+  const claims: AdvisoryClaim[] = [];
+  for (const rawSeverity of array(record.severity)) {
+    const severity = object(rawSeverity, "severity");
+    const score = string(severity.score);
+    const type = string(severity.type);
+    if (score) claims.push({ kind: "cvss-vector", value: score, sourcePath: `severity[${type ?? "unknown"}]` });
+  }
+  return build("osv", "osv-api-v1", id, "OSV", "community-curated", rawRecord, rawRecordBytes, context, {
+    ...(iso(record.published) ? { publishedAt: iso(record.published)! } : {}),
+    ...(iso(record.modified) ? { modifiedAt: iso(record.modified)! } : {}),
+    products, versionRanges: ranges, claims,
+    limitations: products.length === 0 ? ["OSV record contains no affected package identity."] : [],
+  });
+}
+
+/** CISA KEV catalog-entry adapter. KEV membership is not converted into a version range. */
+export function ingestCisaKevEntry(
+  rawRecord: unknown,
+  rawRecordBytes: Uint8Array,
+  context: AdvisoryIngestionContext,
+): AdvisoryIngestionResult {
+  const record = object(rawRecord, "CISA KEV entry");
+  const id = string(record.cveID);
+  if (!id || !/^CVE-\d{4}-\d{4,}$/i.test(id)) throw new Error("CISA KEV entry requires a valid cveID");
+  const product = [string(record.vendorProject), string(record.product)].filter(Boolean).join(":");
+  const claims: AdvisoryClaim[] = [];
+  if (string(record.knownRansomwareCampaignUse)) {
+    claims.push({ kind: "exploit-status", value: string(record.knownRansomwareCampaignUse)!, sourcePath: "knownRansomwareCampaignUse" });
+  }
+  if (string(record.requiredAction)) {
+    claims.push({ kind: "remediation", value: string(record.requiredAction)!, sourcePath: "requiredAction" });
+  }
+  const dateAdded = iso(record.dateAdded);
+  const dueDate = iso(record.dueDate);
+  const limitations = dueDate ? [] : ["CISA KEV due date was absent or not a valid timestamp."];
+  return build("cisa-kev", "cisa-kev-catalog", id, "Cybersecurity and Infrastructure Security Agency", "authoritative-source",
+    rawRecord, rawRecordBytes, context, {
+      ...(dateAdded ? { publishedAt: dateAdded } : {}),
+      products: product ? [product] : [],
+      claims,
+      limitations,
+    });
+}
+
+/** CVE Program JSON 5.x container adapter. Vendor CNA claims remain attributed to the CNA. */
+export function ingestCveRecord(
+  rawRecord: unknown,
+  rawRecordBytes: Uint8Array,
+  context: AdvisoryIngestionContext,
+): AdvisoryIngestionResult {
+  const root = object(rawRecord, "CVE record");
+  const metadata = object(root.cveMetadata, "cveMetadata");
+  const id = string(metadata.cveId);
+  if (!id || !/^CVE-\d{4}-\d{4,}$/i.test(id)) throw new Error("CVE record requires a valid cveMetadata.cveId");
+  const containers = object(root.containers, "containers");
+  const cna = object(containers.cna, "containers.cna");
+  const products: string[] = [];
+  const ranges: AdvisoryVersionRange[] = [];
+  for (const rawAffected of array(cna.affected)) {
+    const affected = object(rawAffected, "CNA affected item");
+    const vendor = string(affected.vendor);
+    const product = string(affected.product);
+    const label = [vendor, product].filter(Boolean).join(":");
+    if (!label) continue;
+    products.push(label);
+    for (const rawVersion of array(affected.versions)) {
+      const version = object(rawVersion, "CNA affected version");
+      const versionValue = string(version.version);
+      if (!versionValue) continue;
+      ranges.push({
+        product: label,
+        ...(string(version.lessThan) ? { versionEndExcluding: string(version.lessThan)! } : {}),
+        ...(string(version.lessThanOrEqual) ? { versionEndIncluding: string(version.lessThanOrEqual)! } : {}),
+        ...(string(version.status) ? { status: string(version.status)! } : {}),
+        ...(string(version.versionType) ? { ecosystem: string(version.versionType)! } : {}),
+        introduced: versionValue,
+      });
+    }
+  }
+  const descriptions = array(cna.descriptions);
+  const claims: AdvisoryClaim[] = [];
+  for (const rawMetric of array(cna.metrics)) {
+    const metric = object(rawMetric, "CNA metric");
+    const cvss = object(metric.cvssV4_0 ?? metric.cvssV3_1 ?? metric.cvssV3_0 ?? {}, "CNA CVSS metric");
+    const vector = string(cvss.vectorString);
+    const severity = string(cvss.baseSeverity);
+    const score = typeof cvss.baseScore === "number" ? String(cvss.baseScore) : undefined;
+    if (vector) claims.push({ kind: "cvss-vector", value: vector, sourcePath: "containers.cna.metrics" });
+    if (severity || score) claims.push({ kind: "severity", value: [severity, score].filter(Boolean).join(" "), sourcePath: "containers.cna.metrics" });
+  }
+  const cnaOrg = string(cna.providerMetadata && object(cna.providerMetadata, "providerMetadata").shortName) ?? "CVE Program CNA";
+  return build("cve-record", "cve-program-json-5", id, cnaOrg, "authoritative-source", rawRecord, rawRecordBytes, context, {
+    ...(iso(metadata.datePublished) ? { publishedAt: iso(metadata.datePublished)! } : {}),
+    ...(iso(metadata.dateUpdated) ? { modifiedAt: iso(metadata.dateUpdated)! } : {}),
+    products, versionRanges: ranges, claims,
+    limitations: descriptions.length === 0 ? ["CNA description was absent from this record."] : [],
+  });
+}
+
+/** Vendor advisory adapter for an explicitly mapped, documented vendor JSON shape. */
+export function ingestVendorAdvisory(
+  rawRecord: unknown,
+  rawRecordBytes: Uint8Array,
+  context: AdvisoryIngestionContext,
+): AdvisoryIngestionResult {
+  const record = object(rawRecord, "vendor advisory");
+  const id = string(record.advisoryId);
+  const vendor = string(record.vendor);
+  if (!id || !vendor) throw new Error("Vendor advisory requires advisoryId and vendor");
+  const products: string[] = [];
+  const ranges: AdvisoryVersionRange[] = [];
+  for (const rawProduct of array(record.affectedProducts)) {
+    const affected = object(rawProduct, "affectedProducts item");
+    const name = string(affected.product);
+    if (!name) continue;
+    products.push(name);
+    for (const rawRange of array(affected.versionRanges)) {
+      const range = object(rawRange, "vendor version range");
+      ranges.push({
+        product: name,
+        ...(string(range.introduced) ? { introduced: string(range.introduced)! } : {}),
+        ...(string(range.fixed) ? { fixed: string(range.fixed)! } : {}),
+        ...(string(range.lessThan) ? { versionEndExcluding: string(range.lessThan)! } : {}),
+        ...(string(range.lessThanOrEqual) ? { versionEndIncluding: string(range.lessThanOrEqual)! } : {}),
+        ...(string(range.status) ? { status: string(range.status)! } : {}),
+      });
+    }
+  }
+  const claims: AdvisoryClaim[] = [];
+  if (string(record.severity)) claims.push({ kind: "severity", value: string(record.severity)!, sourcePath: "severity" });
+  if (string(record.remediation)) claims.push({ kind: "remediation", value: string(record.remediation)!, sourcePath: "remediation" });
+  return build("vendor", `vendor:${vendor.toLowerCase()}`, id, vendor, "vendor-source", rawRecord, rawRecordBytes, context, {
+    ...(iso(record.publishedAt) ? { publishedAt: iso(record.publishedAt)! } : {}),
+    ...(iso(record.modifiedAt) ? { modifiedAt: iso(record.modifiedAt)! } : {}),
+    products, versionRanges: ranges, claims,
+  });
+}
