@@ -15,7 +15,7 @@ const EVENT_SCHEMA_VERSION = 1 as const;
 const EVENT_FILE_RE = /^(\d{20})-([a-f0-9]{64})\.json$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 const CLAIM_KINDS: readonly ClaimKind[] = [
-  "cvss-vector", "severity", "affected-version", "fixed-version", "version-range", "exploit-status", "remediation",
+  "cvss-vector", "severity", "affected-version", "fixed-version", "version-range", "exploit-status", "exploited-vulnerability", "ransomware-campaign-use", "remediation",
 ];
 const CLAIM_VERIFICATIONS = [
   "unverified", "source-reported", "independently-verified", "disputed",

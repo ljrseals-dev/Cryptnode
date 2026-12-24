@@ -44,17 +44,20 @@ describe("advisory ingestion persistence", () => {
         relatedTechnologies: ["Acme:Widget"],
         confidence: 0,
       });
-      expect(persisted.claims).toHaveLength(2);
-      expect(persisted.claims[0]).toMatchObject({
+      expect(persisted.claims).toHaveLength(3);
+      expect(persisted.claims.find(claim => claim.sourcePath === "knownRansomwareCampaignUse")).toMatchObject({
         sourceEvidenceId: persisted.evidence.id,
         sourceName: ingestion.advisory.publisher,
-        sourcePath: "knownRansomwareCampaignUse",
+        kind: "ransomware-campaign-use",
         verification: "source-reported",
+      });
+      expect(persisted.claims.find(claim => claim.kind === "exploited-vulnerability")).toMatchObject({
+        sourcePath: "cveID", value: "listed-in-cisa-kev-catalog",
       });
       const storedBytes = await store.readEvidence(persisted.evidence.id);
       expect(Buffer.from(storedBytes!.bytes)).toEqual(Buffer.from(ingestion.rawRecordBytes));
       const firstVerification = await store.verify();
-      expect(firstVerification).toMatchObject({ eventCount: 3, evidenceCount: 1, claimCount: 2 });
+      expect(firstVerification).toMatchObject({ eventCount: 4, evidenceCount: 1, claimCount: 3 });
 
       const retry = await persistAdvisoryIngestion(store, ingestion);
       expect(retry.evidence.id).toBe(persisted.evidence.id);
