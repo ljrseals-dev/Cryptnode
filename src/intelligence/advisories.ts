@@ -16,6 +16,8 @@ export interface AdvisoryVersionRange {
   packageName?: string;
   cpeCriteria?: string;
   version?: string;
+  versionType?: string;
+  rangeType?: string;
   introduced?: string;
   fixed?: string;
   lastAffected?: string;
@@ -294,25 +296,36 @@ export function ingestOsvVulnerability(
     }
     for (const rawRange of array(affected.ranges)) {
       const range = object(rawRange, "affected range");
+      const rangeType = string(range.type);
+      let openIntroduced: string | undefined;
+      const base = {
+        product: ecosystem ? `${ecosystem}:${name}` : name,
+        packageName: name,
+        ...(ecosystem ? { ecosystem } : {}),
+        ...(rangeType ? { versionType: rangeType, rangeType } : {}),
+      };
       for (const rawEvent of array(range.events)) {
         const event = object(rawEvent, "range event");
         const introduced = string(event.introduced);
         const fixed = string(event.fixed);
         const lastAffected = string(event.last_affected);
         const limit = string(event.limit);
-        if (introduced || fixed || lastAffected || limit) {
+        if (introduced) {
+          if (openIntroduced !== undefined) ranges.push({ ...base, introduced: openIntroduced });
+          openIntroduced = introduced;
+        }
+        if (fixed || lastAffected || limit) {
           ranges.push({
-            product: ecosystem ? `${ecosystem}:${name}` : name,
-            packageName: name,
-            ...(ecosystem ? { ecosystem } : {}),
-            ...(introduced ? { introduced } : {}),
+            ...base,
+            introduced: openIntroduced ?? "0",
             ...(fixed ? { fixed } : {}),
             ...(lastAffected ? { lastAffected } : {}),
             ...(limit ? { limit } : {}),
-            ...(string(range.type) ? { status: string(range.type)! } : {}),
           });
+          openIntroduced = undefined;
         }
       }
+      if (openIntroduced !== undefined) ranges.push({ ...base, introduced: openIntroduced });
     }
   }
   const claims: AdvisoryClaim[] = [];
@@ -385,13 +398,17 @@ export function ingestCveRecord(
       const version = object(rawVersion, "CNA affected version");
       const versionValue = string(version.version);
       if (!versionValue) continue;
+      const lessThan = string(version.lessThan);
+      const lessThanOrEqual = string(version.lessThanOrEqual);
+      const versionType = string(version.versionType);
       ranges.push({
         product: label,
-        ...(string(version.lessThan) ? { versionEndExcluding: string(version.lessThan)! } : {}),
-        ...(string(version.lessThanOrEqual) ? { versionEndIncluding: string(version.lessThanOrEqual)! } : {}),
-        ...(string(version.status) ? { status: string(version.status)! } : {}),
-        ...(string(version.versionType) ? { ecosystem: string(version.versionType)! } : {}),
         version: versionValue,
+        ...(lessThan || lessThanOrEqual ? { introduced: versionValue } : {}),
+        ...(lessThan ? { versionEndExcluding: lessThan } : {}),
+        ...(lessThanOrEqual ? { versionEndIncluding: lessThanOrEqual } : {}),
+        ...(versionType ? { versionType } : {}),
+        ...(string(version.status) ? { status: string(version.status)! } : {}),
       });
     }
   }
@@ -443,6 +460,7 @@ export function ingestVendorAdvisory(
         ...(string(range.fixed) ? { fixed: string(range.fixed)! } : {}),
         ...(string(range.lessThan) ? { versionEndExcluding: string(range.lessThan)! } : {}),
         ...(string(range.lessThanOrEqual) ? { versionEndIncluding: string(range.lessThanOrEqual)! } : {}),
+        ...(string(range.versionType) ? { versionType: string(range.versionType)! } : {}),
         ...(string(range.status) ? { status: string(range.status)! } : {}),
       });
     }
