@@ -288,7 +288,7 @@ export class TriageEngine {
     const reconstructed = advisoryEvidence.map(record => ({
       evidence: record,
       advisory: reconstructVerifiedPersistedAdvisory(
-        this.store, record.id, claimsByEvidence.get(record.id) ?? [],
+        this.store, record.id, claimsByEvidence.get(record.id) ?? [], record,
       ).advisory,
     }));
 

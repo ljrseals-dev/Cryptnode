@@ -158,9 +158,10 @@ export function reconstructVerifiedPersistedAdvisory(
   store: EvidenceStore,
   evidenceId: string,
   persistedClaims?: readonly IntelligenceClaim[],
+  evidenceRecord?: EvidenceRecord,
 ): ReconstructedPersistedAdvisory {
-  const evidence = store.listEvidence().find(record => record.id === evidenceId);
-  if (!evidence) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
+  const evidence = evidenceRecord ?? store.listEvidence().find(record => record.id === evidenceId);
+  if (!evidence || evidence.id !== evidenceId) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
   const metadata = evidence.advisoryMetadata;
   if (!metadata) throw new Error("PERSISTED_EVIDENCE_IS_NOT_AN_ADVISORY");
   const claims = (persistedClaims ?? store.listClaims()).filter(claim => claim.sourceEvidenceId === evidenceId && claim.verification === "source-reported");
