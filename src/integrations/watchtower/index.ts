@@ -69,7 +69,8 @@ const LIMITATIONS = [
   "A successful process exit does not prove the scanned asset is safe.",
   "Scores and tiers are preserved as producer claims and are not Cryptnode-verified severity.",
   "The input descriptor hash identifies the requested mode and path; it is not a digest of the target bytes.",
-  "The adapter does not itself enforce OS-level network isolation, filesystem sandboxing, or CPU/memory quotas.",\n  "Filesystem scope preflight rejects symlinks and bounds traversal, but cannot eliminate races with a concurrently modified target; use an immutable snapshot or OS sandbox.",
+  "The adapter does not itself enforce OS-level network isolation, filesystem sandboxing, or CPU/memory quotas.",
+  "Filesystem scope preflight rejects symlinks and bounds traversal, but cannot eliminate races with a concurrently modified target; use an immutable snapshot or OS sandbox.",
   "The Watchtower checkout must be an exact, clean checkout of the pinned commit."
 ] as const;
 
