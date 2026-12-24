@@ -216,6 +216,7 @@ function makeFinding(
     hashVerificationFailed: false,
     sourceIdentityUnverified: true,
     evidenceStale: false,
+    evidenceFreshnessUnknown: true,
     requiredFieldsMissing: identity.version === undefined,
     onlyAiGenerated: false,
     sourceUntrusted: false,
