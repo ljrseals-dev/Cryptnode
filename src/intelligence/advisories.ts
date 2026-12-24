@@ -124,7 +124,7 @@ function validateContext(context: AdvisoryIngestionContext): void {
     throw new Error("canonicalUrl must be HTTPS and must not contain credentials");
   }
   requireIso(context.retrievedAt, "retrievedAt");
-  if (context.sourceDocumentPath !== undefined && !/^\$|^[A-Za-z][A-Za-z0-9_]*(?:\[\d+\])?(?:\.[A-Za-z][A-Za-z0-9_]*(?:\[\d+\])?)*$/.test(context.sourceDocumentPath)) {
+  if (context.sourceDocumentPath !== undefined && !/^(?:\$|[A-Za-z][A-Za-z0-9_]*(?:\[\d+\])?(?:\.[A-Za-z][A-Za-z0-9_]*(?:\[\d+\])?)*)$/.test(context.sourceDocumentPath)) {
     throw new Error("sourceDocumentPath is invalid");
   }
   for (const field of ["responseContentType", "responseEtag", "responseLastModified"] as const) {
