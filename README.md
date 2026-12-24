@@ -64,6 +64,13 @@ See [FOUNDATION_COMPLETION_03](docs/audit/FOUNDATION_COMPLETION_03.md) and [IMPL
 
 Cryptnode is **not** production-ready.
 
+
+## Portable LLM inference (initial gateway)
+
+Cryptnode now has an initial, dependency-free Python inference gateway under `services/inference`. It forwards a small OpenAI-compatible API surface to a separately managed inference server. vLLM is the preferred high-throughput backend where the host supports it; other compatible local runtimes can be configured without changing the Cryptnode evidence core. See [Inference Portability 01](docs/architecture/INFERENCE_PORTABILITY_01.md) and the [gateway README](services/inference/README.md).
+
+This is an integration foundation, not a bundled model or a claim of GPU inference. The gateway defaults to loopback, requires authentication for non-loopback binding, limits request/response sizes, and rejects streaming until implemented. Model output remains untrusted and cannot authorize actions or become verified evidence by itself.
+
 ## Security posture
 
 No implicit network access, autonomous remediation, deletion, quarantine, containment, credential harvesting, or unauthorized penetration testing is part of the verified integration boundary. External tool output remains untrusted. Application-level path checks are not a complete sandbox.
