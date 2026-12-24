@@ -159,7 +159,7 @@ describe("evidence-first inventory triage", () => {
       expect(cveFinding?.ransomwareCampaignUse).toBeUndefined();
       expect(cveFinding?.ransomwareCampaignUseAssertions).toEqual(["Known", "Unknown"]);
       expect(cveFinding?.limitations.some(item => item.includes("disagree"))).toBe(true);
-      expect(cveFinding?.decision.sourceEvidenceIds).toContain(kevKnown.evidence.id);
+      expect(cveFinding?.sourceEvidenceIds).toContain(kevKnown.evidence.id);
       await store.close();
     } finally {
       await rm(root, { recursive: true, force: true });
