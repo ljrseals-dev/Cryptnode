@@ -88,6 +88,7 @@ export interface TriageReport {
 
 const MAX_INVENTORY_ENTRIES = 100_000;
 const MAX_INVENTORY_SNAPSHOT_BYTES = 32 * 1024 * 1024;
+const MAX_ASSESSED_PAIRS = 1_000_000;
 const INVENTORY_SOURCES: readonly InventorySource[] = ["manual", "cyclonedx", "spdx", "cmdb"];
 
 function isPackageIdentity(identity: PackageIdentity | SoftwareIdentity): identity is PackageIdentity {
@@ -129,7 +130,7 @@ function validateIdentity(identity: PackageIdentity | SoftwareIdentity): void {
 
 function validateSnapshot(snapshot: InventorySnapshot, evidenceIds: ReadonlySet<string>): void {
   if (typeof snapshot.snapshotId !== "string" || !snapshot.snapshotId.trim()) throw new Error("INVENTORY_SNAPSHOT_ID_REQUIRED");
-  if (!Number.isFinite(Date.parse(snapshot.capturedAt))) throw new Error("INVENTORY_CAPTURED_AT_INVALID");
+  if (typeof snapshot.capturedAt !== "string" || !Number.isFinite(Date.parse(snapshot.capturedAt))) throw new Error("INVENTORY_CAPTURED_AT_INVALID");
   if (!(INVENTORY_SOURCES as readonly string[]).includes(snapshot.source)) throw new Error("INVENTORY_SOURCE_INVALID");
   if (!Array.isArray(snapshot.entries) || snapshot.entries.length > MAX_INVENTORY_ENTRIES) {
     throw new Error("INVENTORY_ENTRY_LIMIT_OR_SHAPE_INVALID");
@@ -137,6 +138,9 @@ function validateSnapshot(snapshot: InventorySnapshot, evidenceIds: ReadonlySet<
   if (snapshot.limitations !== undefined && (!Array.isArray(snapshot.limitations) ||
       snapshot.limitations.some(item => typeof item !== "string" || !item.trim()))) {
     throw new Error("INVENTORY_LIMITATIONS_INVALID");
+  }
+  if (snapshot.sourceEvidenceId !== undefined && (typeof snapshot.sourceEvidenceId !== "string" || !snapshot.sourceEvidenceId.trim())) {
+    throw new Error("INVENTORY_SNAPSHOT_EVIDENCE_ID_INVALID");
   }
   if (snapshot.sourceEvidenceId && !evidenceIds.has(snapshot.sourceEvidenceId)) {
     throw new Error("INVENTORY_SNAPSHOT_EVIDENCE_NOT_FOUND");
@@ -147,8 +151,11 @@ function validateSnapshot(snapshot: InventorySnapshot, evidenceIds: ReadonlySet<
         typeof entry.assetId !== "string" || !entry.assetId.trim()) throw new Error("INVENTORY_ENTRY_ID_REQUIRED");
     if (entryIds.has(entry.entryId)) throw new Error("INVENTORY_ENTRY_ID_DUPLICATE");
     entryIds.add(entry.entryId);
-    if (!Number.isFinite(Date.parse(entry.observedAt))) throw new Error("INVENTORY_ENTRY_OBSERVED_AT_INVALID");
+    if (typeof entry.observedAt !== "string" || !Number.isFinite(Date.parse(entry.observedAt))) throw new Error("INVENTORY_ENTRY_OBSERVED_AT_INVALID");
     validateIdentity(entry.identity);
+    if (entry.sourceEvidenceId !== undefined && (typeof entry.sourceEvidenceId !== "string" || !entry.sourceEvidenceId.trim())) {
+      throw new Error("INVENTORY_ENTRY_EVIDENCE_ID_INVALID");
+    }
     for (const sourceEvidenceId of [entry.sourceEvidenceId, entry.identity.sourceEvidence?.evidenceId, snapshot.sourceEvidenceId]) {
       if (sourceEvidenceId && !evidenceIds.has(sourceEvidenceId)) {
         throw new Error("INVENTORY_ENTRY_EVIDENCE_NOT_FOUND");
@@ -289,15 +296,17 @@ export class TriageEngine {
     for (const persisted of reconstructed) {
       if (persisted.advisory.source !== "cisa-kev" ||
           !persisted.advisory.claims.some(claim => claim.kind === "exploited-vulnerability")) continue;
-      const current = kevByCve.get(persisted.advisory.advisoryId) ?? { evidenceIds: [] };
+      const current: { evidenceIds: string[]; ransomwareCampaignUse?: string } =
+        kevByCve.get(persisted.advisory.advisoryId) ?? { evidenceIds: [] };
       current.evidenceIds.push(persisted.evidence.id);
       const ransomwareUse = persisted.advisory.claims.find(claim => claim.kind === "ransomware-campaign-use")?.value;
       if (ransomwareUse) current.ransomwareCampaignUse = ransomwareUse;
       kevByCve.set(persisted.advisory.advisoryId, current);
     }
 
-    const findings: TriageFinding[] = [];
     const assessedPairCount = snapshot.entries.length * reconstructed.length;
+    if (assessedPairCount > MAX_ASSESSED_PAIRS) throw new Error("TRIAGE_ASSESSED_PAIR_LIMIT");
+    const findings: TriageFinding[] = [];
     for (const entry of snapshot.entries) {
       for (const persisted of reconstructed) {
         const correlation = matchAdvisoryToIdentity(persisted.advisory, entry.identity);
