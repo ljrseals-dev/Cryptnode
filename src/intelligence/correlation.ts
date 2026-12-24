@@ -70,7 +70,7 @@ function isPackageIdentity(identity: AdvisoryIdentity): identity is PackageIdent
 }
 
 function identityCpe(identity: AdvisoryIdentity): string | undefined {
-  return isPackageIdentity(identity) ? undefined : identity.cpe;
+  return identity.cpe;
 }
 
 function splitCpeFields(value: string): string[] | null {
@@ -186,7 +186,7 @@ function productLabelMatch(label: string, identity: AdvisoryIdentity): ProductMa
   const right = normalized.slice(separator + 1);
   if (right !== name) return "none";
   if (isPackageIdentity(identity)) {
-    if (lower(identity.ecosystem) === left) return "exact";
+    if (lower(identity.ecosystem) === left || lower(identity.vendor) === left) return "exact";
     if (KNOWN_ECOSYSTEMS.has(left)) return "none";
   } else if (lower(identity.vendor) === left) {
     return "exact";
@@ -212,8 +212,7 @@ function rangeProductMatch(range: AdvisoryVersionRange, identity: AdvisoryIdenti
     if (cpe && cpeCriteriaMatches(range.cpeCriteria, cpe)) return "exact";
     const criteria = parseCpe(range.cpeCriteria);
     if (!criteria || lower(criteria.product) !== lower(identity.name)) return "none";
-    if (criteria.vendor !== "*" && !isPackageIdentity(identity) &&
-        identity.vendor && lower(criteria.vendor) !== lower(identity.vendor)) return "none";
+    if (criteria.vendor !== "*" && identity.vendor && lower(criteria.vendor) !== lower(identity.vendor)) return "none";
     return "candidate";
   }
   return productLabelMatch(range.product, identity);
@@ -345,7 +344,7 @@ export function matchAdvisoryToIdentity(
   };
   const identityDetails = {
     ...(isPackageIdentity(identity) ? { identityEcosystem: identity.ecosystem } : {}),
-    ...(!isPackageIdentity(identity) && identity.vendor ? { identityVendor: identity.vendor } : {}),
+    ...(identity.vendor ? { identityVendor: identity.vendor } : {}),
     ...(identity.purl ? { identityPurl: identity.purl } : {}),
     ...(identityCpe(identity) ? { identityCpe: identityCpe(identity)! } : {}),
   };
