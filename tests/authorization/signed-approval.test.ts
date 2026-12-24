@@ -23,8 +23,8 @@ function makeEnvelope(overrides: Partial<SignedApprovalPayload> = {}) {
   const canonical = JSON.stringify({
     schemaVersion: payload.schemaVersion, approvalId: payload.approvalId, principalId: payload.principalId,
     operation: payload.operation, targetAsset: payload.targetAsset,
-    requestedPaths: [...payload.requestedPaths].map(resolve).sort(),
-    allowedRoots: [...payload.allowedRoots].map(resolve).sort(),
+    requestedPaths: [...payload.requestedPaths].map(value => resolve(value)).sort(),
+    allowedRoots: [...payload.allowedRoots].map(value => resolve(value)).sort(),
     policyId: payload.policyId, policyVersion: payload.policyVersion,
     issuedAt: payload.issuedAt, expiresAt: payload.expiresAt, nonce: payload.nonce,
   });
