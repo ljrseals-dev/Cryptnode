@@ -5,6 +5,7 @@ import {
   type AdvisoryIngestionContext,
   type AdvisoryIngestionResult,
 } from "./advisories.js";
+import { sha256Hex } from "../evidence/provenance.js";
 
 const OSV_BASE = "https://api.osv.dev/v1/vulns/";
 const NVD_BASE = "https://services.nvd.nist.gov/rest/json/cves/2.0";
@@ -37,6 +38,7 @@ export interface CisaKevCatalogSnapshot {
   dateReleased?: string;
   count: number;
   rawRecordBytes: Uint8Array;
+  rawRecordSha256: string;
   entries: readonly CisaKevCatalogEntry[];
 }
 
@@ -186,7 +188,7 @@ export class AdvisorySourceClient {
 
   private context(
     response: JsonResponse,
-    retrievalMethod: AdvisoryIngestionContext["retrievalMethod"],
+    retrievalMethod: Exclude<AdvisoryIngestionContext["retrievalMethod"], undefined>,
     sourceDocumentPath: string,
     licenseTermsNote: string,
   ): AdvisoryIngestionContext {
@@ -258,13 +260,24 @@ export class AdvisorySourceClient {
       ...(typeof response.json.dateReleased === "string" ? { dateReleased: response.json.dateReleased } : {}),
       count: entries.length,
       rawRecordBytes: response.bytes,
+      rawRecordSha256: sha256Hex(response.bytes),
       entries,
     };
   }
 
   normalizeCisaKevEntry(snapshot: CisaKevCatalogSnapshot, cveId: string): AdvisoryIngestionResult {
+    if (!/^CVE-\\d{4}-\\d{4,}$/.test(cveId)) throw new Error("ADVISORY_CVE_ID_INVALID");
+    if (sha256Hex(snapshot.rawRecordBytes) !== snapshot.rawRecordSha256) throw new Error("ADVISORY_CISA_KEV_SNAPSHOT_HASH_MISMATCH");
     const entry = snapshot.entries.find(candidate => candidate.cveId === cveId);
     if (!entry) throw new Error("ADVISORY_CISA_KEV_CVE_NOT_FOUND");
+    const pathMatch = /^vulnerabilities\\[(\\d+)\\]$/.exec(entry.sourceDocumentPath);
+    if (!pathMatch) throw new Error("ADVISORY_CISA_KEV_SOURCE_PATH_INVALID");
+    const feed = parseJson(snapshot.rawRecordBytes);
+    const feedEntries = feed.vulnerabilities;
+    const sourceEntry = Array.isArray(feedEntries) ? feedEntries[Number(pathMatch[1])] : undefined;
+    if (!isRecord(sourceEntry) || sourceEntry.cveID !== cveId || JSON.stringify(sourceEntry) !== JSON.stringify(entry.record)) {
+      throw new Error("ADVISORY_CISA_KEV_SNAPSHOT_ENTRY_MISMATCH");
+    }
     const context: AdvisoryIngestionContext = {
       canonicalUrl: snapshot.canonicalUrl,
       retrievedAt: snapshot.retrievedAt,
