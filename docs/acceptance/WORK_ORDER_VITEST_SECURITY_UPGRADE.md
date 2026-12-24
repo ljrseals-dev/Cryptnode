@@ -22,7 +22,7 @@ npm audit reported `vitest@5.1.2` as the available remediation candidate and mar
 - Run build, typecheck, and the existing test suite.
 - Run the dependency audit and compare advisory counts before and after.
 - Retain the generated lockfile, audit JSON, and CycloneDX SBOM as CI evidence artifacts.
-- Do not claim remediation until the new audit is green and test compatibility is verified.
+- **Acceptance result:** PASS. Cryptnode CI run `51487245100` passed build, typecheck, and tests. Dependency audit run `51487245016` passed with zero reported vulnerabilities across all severities. The exact Vitest version `5.1.2` is merged to main in commit `08341ee6d55985dd0d884e61f20e45b8f1db3e44`.
 
 ## Remaining reproducibility requirement
 
