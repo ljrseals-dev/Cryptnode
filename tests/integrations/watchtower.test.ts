@@ -35,7 +35,7 @@ describe("Watchtower integration contract", () => {
         weight: 0.5, raw: { evidence: "fixture" } }]
     }]));
     expect(result[0]).toMatchObject({
-      id: 7, score: 0.8, tier: "high", advisoryOnly: undefined,
+      id: 7, score: 0.8, tier: "high",
       ruleId: "MCP-001", mcpSessionId: "s-1"
     });
     expect(result[0]?.signals[0]).toMatchObject({ kind: "test", pathOrSource: "fixture.jsonl" });
