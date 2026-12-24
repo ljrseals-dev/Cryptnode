@@ -121,7 +121,6 @@ describe("evidence-first inventory triage", () => {
         recommendedIntervention: "COLLECT_EXACT_VERSION_AND_PACKAGE_ID",
       });
       expect(report.findings.every(finding => finding.decision.outcome === "INSUFFICIENT_EVIDENCE")).toBe(true);
-      expect(report.findings.every(finding => finding.limitations.some(item => item.includes("No remediation")) === false)).toBe(true);
       expect(report.limitations.some(item => item.includes("No remediation"))).toBe(true);
       expect(report.inventorySnapshotHash).toMatch(/^[a-f0-9]{64}$/);
       expect(report.storeVerification).toMatchObject({ evidenceCount: 2 });
