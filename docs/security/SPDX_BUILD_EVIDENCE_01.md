@@ -1,49 +1,55 @@
-# SPDX Build Evidence — Milestone 01
+# Cryptnode Software Inventory — Build Evidence
 
-**Status:** implementation candidate; CI execution required.  
-**Scope:** lockfile-derived npm SPDX SBOM and strict high-severity npm audit.  
-**Explicit limitation:** this milestone does not yet install Syft or Grype and does not claim an offline vulnerability scan.
+**Milestone 01:** npm lockfile SPDX inventory and strict dependency audit.  
+**Milestone 02:** pinned Syft full-checkout CycloneDX inventory.  
+**Status:** implementation candidate; GitHub Actions is the execution authority.
 
-## Workflow behavior
+## Milestone 01 — npm SPDX
 
-The Cryptnode Node CI job uses the committed `package-lock.json` and `npm ci --ignore-scripts`. It then runs typecheck, build and tests. The dependency audit now runs as `npm audit --audit-level=high` without swallowing the exit status. A high-severity finding therefore fails the job and must be triaged rather than silently passed.
+The Node CI job installs from the committed `package-lock.json` using `npm ci --ignore-scripts`, then runs typecheck, build, tests and `npm audit --audit-level=high`. Audit failures are not suppressed.
 
-A separate `software-inventory` job:
+The separate npm inventory job emits SPDX JSON with `npm sbom --sbom-format=spdx`, validates the SPDX document version and non-empty package array, and records Node/npm versions, lockfile SHA-256, SBOM SHA-256 and package count.
 
-1. Uses Node 22 and installs from the lockfile with lifecycle scripts disabled.
-2. Generates an SPDX JSON inventory using npm's built-in `npm sbom --sbom-format=spdx`.
-3. Parses the JSON and checks the SPDX document version and package array.
-4. Records Node/npm versions, the lockfile SHA-256, SBOM SHA-256, and package count.
-5. Uploads the SPDX document and evidence manifest as a CI artifact.
+## Milestone 02 — pinned Syft
 
-The inventory is generated from the committed npm dependency graph. It does not inventory arbitrary system packages, Python dependencies, external tools, model files, or the full Git checkout.
+The Syft job uses the immutable upstream release `anchore/syft v1.58.0` and the Linux AMD64 release archive. The SHA-256 is pinned to the digest published in the GitHub release asset metadata:
+
+- Release: https://github.com/anchore/syft/releases/tag/v1.58.0
+- Asset: `syft_1.58.0_linux_amd64.tar.gz`
+- SHA-256: `8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8`
+
+CI downloads only that version, verifies the archive hash before extraction, runs Syft against the checkout, emits CycloneDX JSON, validates the BOM format and non-empty component list, and records scanner version, archive hash, component count and output hash.
+
+This is a repository filesystem inventory, not a vulnerability scan. It does not prove that every runtime dependency, operating-system package, model, remote service or externally supplied binary is represented. The Linux AMD64 scanner bootstrap is CI-only; no runtime dependency is added to Cryptnode.
+
+## Security and evidence boundaries
+
+- npm audit is a registry-backed high-severity dependency audit. It is not an offline scan.
+- Syft generates an SBOM; it does not determine that the inventory is vulnerability-free.
+- No Grype vulnerability database is downloaded or trusted in this milestone.
+- No vulnerability-free claim is permitted from these artifacts.
+- A failed download, archive hash mismatch, malformed/empty SBOM or missing artifact fails the Syft job.
+- The scanner archive hash is pinned; GitHub Actions action references remain on the repository's existing version-tag convention and should be SHA-pinned in a separate hardening change.
+
+## Next milestone — offline Grype evaluation
+
+Before enabling Grype as a CI gate, separately establish an immutable Grype release and binary hash, database schema/version, database build timestamp and hash, acquisition provenance, offline scan invocation, fixture-based detection tests, stale/missing database behavior, and explicit severity policy. The scan itself must run without network access. Missing, stale or hash-mismatched DB evidence must produce `INSUFFICIENT_EVIDENCE`, never a clean result.
 
 ## Reproduction
 
 ```sh
-node --version
-npm --version
 npm ci --ignore-scripts
 npm sbom --sbom-format=spdx > cryptnode.spdx.json
-node -e 'const s=JSON.parse(require("node:fs").readFileSync("cryptnode.spdx.json","utf8")); if(!s.spdxVersion || !Array.isArray(s.packages)) process.exit(1); console.log({spdxVersion:s.spdxVersion,packages:s.packages.length})'
-sha256sum package-lock.json cryptnode.spdx.json
 npm audit --audit-level=high
 ```
 
-The npm install and audit commands require registry access in this workflow. This milestone is therefore **not an offline build**. Runtime Cryptnode behavior remains unchanged.
+The pinned Syft CI job is the canonical reproduction for the repository-wide CycloneDX inventory. It requires network access to download the release archive.
 
-## Evidence and failure policy
+## Validation
 
-- A malformed or empty SBOM fails the inventory job.
-- A high-severity npm audit finding fails the Node CI job.
-- Missing CI evidence is not a pass.
-- Scanner and database acquisition must be handled in a later pinned Syft/Grype milestone.
-- Do not claim vulnerability-free status from an SBOM or a single audit result.
+Prior CI run for the preceding commit passed:
+- Node typecheck, build, Vitest, strict npm audit and evidence upload.
+- Python inference compile and unittest.
+- npm SPDX generation and validation.
 
-## Next milestone: pinned Syft + Grype
-
-Before introducing Syft/Grype, record immutable upstream release/commit, binary SHA-256, license/notice inventory, vulnerability database version/hash/build timestamp, and offline fixture results. The scanner must consume a verified local database without network access during the scan. Missing, stale or hash-mismatched DB must yield `INSUFFICIENT_EVIDENCE`.
-
-## Validation status
-
-**NOT RUN by the authoring session:** npm install, SBOM generation, schema validation, npm audit, TypeScript build, Vitest, Python inference tests. GitHub Actions must provide the execution evidence.
+**NOT RUN by the authoring session:** local Syft execution, local CycloneDX schema validation, Grype scanning, offline database verification, or hardware/portable inference tests. The new Syft job must pass in GitHub Actions before this milestone is accepted.
