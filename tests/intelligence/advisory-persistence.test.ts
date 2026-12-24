@@ -6,7 +6,7 @@ import { EvidenceStore } from "../../src/evidence/store.js";
 import { ingestCisaKevEntry, ingestCveRecord, type AdvisoryIngestionContext } from "../../src/intelligence/advisories.js";
 import { persistAdvisoryIngestion } from "../../src/intelligence/advisory-persistence.js";
 
-function cisaIngestion(retrievalMethod: AdvisoryIngestionContext["retrievalMethod"] = "api") {
+function cisaIngestion(retrievalMethod: AdvisoryIngestionContext["retrievalMethod"]) {
   const record = {
     cveID: "CVE-2026-11111",
     vendorProject: "Acme",
