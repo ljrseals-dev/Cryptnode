@@ -84,8 +84,12 @@ function array(value: unknown): unknown[] {
 }
 
 function iso(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
   const candidate = string(value);
-  return candidate && Number.isFinite(Date.parse(candidate)) ? candidate : undefined;
+  if (!candidate || !Number.isFinite(Date.parse(candidate))) {
+    throw new Error("source timestamp must be an ISO-compatible string");
+  }
+  return candidate;
 }
 
 function requireIso(value: string, field: string): void {
@@ -259,6 +263,18 @@ export function ingestOsvVulnerability(
     const ecosystem = string(pkg.ecosystem);
     if (!name) continue;
     products.push(ecosystem ? `${ecosystem}:${name}` : name);
+    for (const rawVersion of array(affected.versions)) {
+      const exactVersion = string(rawVersion);
+      if (exactVersion) {
+        ranges.push({
+          product: ecosystem ? `${ecosystem}:${name}` : name,
+          packageName: name,
+          ...(ecosystem ? { ecosystem } : {}),
+          version: exactVersion,
+          status: "source-listed-affected-version",
+        });
+      }
+    }
     for (const rawRange of array(affected.ranges)) {
       const range = object(rawRange, "affected range");
       for (const rawEvent of array(range.events)) {
@@ -366,12 +382,15 @@ export function ingestCveRecord(
   const claims: AdvisoryClaim[] = [];
   for (const rawMetric of array(cna.metrics)) {
     const metric = object(rawMetric, "CNA metric");
-    const cvss = object(metric.cvssV4_0 ?? metric.cvssV3_1 ?? metric.cvssV3_0 ?? {}, "CNA CVSS metric");
-    const vector = string(cvss.vectorString);
-    const severity = string(cvss.baseSeverity);
-    const score = typeof cvss.baseScore === "number" ? String(cvss.baseScore) : undefined;
-    if (vector) claims.push({ kind: "cvss-vector", value: vector, sourcePath: "containers.cna.metrics" });
-    if (severity || score) claims.push({ kind: "severity", value: [severity, score].filter(Boolean).join(" "), sourcePath: "containers.cna.metrics" });
+    for (const key of ["cvssV4_0", "cvssV3_1", "cvssV3_0", "cvssV2_0"]) {
+      if (metric[key] === undefined) continue;
+      const cvss = object(metric[key], `CNA CVSS metric ${key}`);
+      const vector = string(cvss.vectorString);
+      const severity = string(cvss.baseSeverity);
+      const score = typeof cvss.baseScore === "number" ? String(cvss.baseScore) : undefined;
+      if (vector) claims.push({ kind: "cvss-vector", value: vector, sourcePath: `containers.cna.metrics.${key}.vectorString` });
+      if (severity || score) claims.push({ kind: "severity", value: [severity, score].filter(Boolean).join(" "), sourcePath: `containers.cna.metrics.${key}` });
+    }
   }
   const cnaOrg = string(cna.providerMetadata && object(cna.providerMetadata, "providerMetadata").shortName) ?? "CVE Program CNA";
   return build("cve-record", "cve-program-json-5", id, cnaOrg, "authoritative-source", rawRecord, rawRecordBytes, context, {
