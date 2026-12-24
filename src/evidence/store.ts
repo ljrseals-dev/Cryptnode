@@ -202,6 +202,9 @@ function applyEvent(state: StoreState, event: EvidenceStoreEvent): void {
       if (related.some(claim => claim!.subjectId !== resolution.subjectId || claim!.kind !== resolution.kind)) {
         throw new Error("STORE_RESOLUTION_SCOPE_MISMATCH");
       }
+      if (new Set(related.map(claim => JSON.stringify(claim!.value))).size < 2) {
+        throw new Error("STORE_RESOLUTION_NOT_A_CONFLICT");
+      }
       state.resolutions.set(resolution.id, cloneJson(resolution));
       break;
     }
@@ -314,6 +317,7 @@ export class EvidenceStore {
       };
       await lockHandle.writeFile(JSON.stringify(metadata));
       await lockHandle.sync();
+      await syncDirectory(root);
       const state = await readAndVerifyState(root);
       const store = new EvidenceStore(root, lockPath, lockNonce, lockHandle, state);
       await store.verify();
@@ -407,6 +411,7 @@ export class EvidenceStore {
     };
     const event: EvidenceStoreEvent = { ...body, eventHash: computeEventHash(body) };
     const eventsPath = join(this.root, "events");
+    await assertDirectory(eventsPath);
     const temporary = join(eventsPath, `.tmp-${randomUUID()}`);
     const finalPath = join(eventsPath, eventFilename(event.sequence, event.eventHash));
     const handle = await open(temporary, "wx", 0o600);
@@ -499,6 +504,9 @@ export class EvidenceStore {
     if (claims.some(claim => !claim)) throw new Error("STORE_RESOLUTION_CLAIM_MISSING");
     if (claims.some(claim => claim!.subjectId !== resolution.subjectId || claim!.kind !== resolution.kind)) {
       throw new Error("STORE_RESOLUTION_SCOPE_MISMATCH");
+    }
+    if (new Set(claims.map(claim => JSON.stringify(claim!.value))).size < 2) {
+      throw new Error("STORE_RESOLUTION_NOT_A_CONFLICT");
     }
     const existing = this.state.resolutions.get(resolution.id);
     if (existing) {

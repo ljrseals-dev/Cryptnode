@@ -125,6 +125,32 @@ describe("durable evidence event store", () => {
     }
   });
 
+  it("does not accept a resolution event when the referenced claims do not conflict", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cryptnode-evidence-nonconflict-"));
+    try {
+      const store = await EvidenceStore.open(root);
+      const fixture = evidence("evidence-same");
+      await store.recordEvidence(fixture.record, fixture.bytes);
+      await store.appendClaim(claim("claim-same-a", "evidence-same", "HIGH"));
+      await store.appendClaim(claim("claim-same-b", "evidence-same", "HIGH"));
+      await expect(store.recordClaimResolution({
+        id: "resolution-invalid",
+        subjectId: "CVE-2099-0001",
+        kind: "severity",
+        claimIds: ["claim-same-a", "claim-same-b"],
+        outcome: "resolved",
+        selectedClaimId: "claim-same-a",
+        rationale: "No disagreement exists.",
+        decidedBy: "fixture-reviewer",
+        decidedAt: "2026-12-24T00:01:00.000Z",
+      })).rejects.toThrow("STORE_RESOLUTION_NOT_A_CONFLICT");
+      expect(await store.verify()).toMatchObject({ eventCount: 3, claimResolutionCount: 0 });
+      await store.close();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("rejects claim references to missing source evidence", async () => {
     const root = await mkdtemp(join(tmpdir(), "cryptnode-evidence-orphan-"));
     try {
