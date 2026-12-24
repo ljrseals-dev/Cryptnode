@@ -16,6 +16,7 @@ try {
   }) + "\n");
   const result = await runGodHandReplay({
     checkoutPath: checkout, configRoot: configs, replayFile: replay,
+    pythonExecutable: process.env.PYTHON,
     forensicsPath: output, allowedRoots: [root, checkout]
   });
   if (result.producerCommit !== GOD_HAND_PIN || result.status !== "completed" ||
