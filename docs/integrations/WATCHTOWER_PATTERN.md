@@ -1,59 +1,49 @@
-# Watchtower Pattern — Integration Design
+# Watchtower Pattern — Cryptnode Integration
 
-**Candidate:** ljrseals-dev/watchtower-pattern  
-**Source pin:** 057289c1d75f5ed2cfd94124aecc8fcb98eee8b5  
-**Observed license:** MIT  
-**Acceptance:** NOT RUN  
-**Integration mode:** Proposed isolated, read-only adapter
+**Upstream:** [ljrseals-dev/watchtower-pattern](https://github.com/ljrseals-dev/watchtower-pattern)  
+**Pinned commit:** `057289c1d75f5ed2cfd94124aecc8fcb98eee8b5`  
+**Observed version:** `1.0.3`  
+**License:** MIT; preserve upstream attribution and license notices  
+**Integration:** `src/integrations/watchtower`  
+**Authority:** Advisory-only
 
-## Responsibility
+## What is integrated
 
-Watchtower contributes reviewable observations across browser-resident agents and desktop harnesses. Its documented surfaces include prompt-injection idioms, encoded payloads, control/bidirectional characters, file integrity, authentication logs, MCP tool-call logs, DAW/skill files, CLAP bundle inventory, WAV headers, and audio-call logs.
+Cryptnode provides a TypeScript process adapter that invokes the existing Watchtower Python CLI from a separately checked-out, exact, clean pinned source tree. It supports the upstream read-only scan surfaces: file-integrity, input anomaly, authentication log, MCP request log, static DAW/skill tree, CLAP bundle inventory, WAV/audio tree, and audio-call log scans.
 
-Cryptnode's role is to preserve and correlate these observations with other evidence. It must not reinterpret Watchtower's score as a verified incident or an authorization decision.
+The adapter uses argument arrays with `shell: false`, validates the pinned Git commit and clean working tree before execution, gives the child process an isolated temporary home directory, bounds execution time and captured output, and hashes the request descriptor and raw stdout. Raw output is preserved as an opaque artifact; this first integration does not pretend the human-readable CLI output is a normalized machine-readable finding schema.
 
-## Proposed data flow
+## Usage
 
-1. Operator supplies an explicitly scoped local directory or bounded log artifact.
-2. A sandboxed adapter invokes a pinned Watchtower build with network disabled and read-only input mounts.
-3. Adapter captures bounded structured output and exit status.
-4. Cryptnode validates schema, source identity, timestamps, size limits, and content hashes.
-5. Cryptnode stores the original output separately from normalized observations.
-6. The UI presents the result as an advisory signal with limitations and review state.
+```ts
+import { runWatchtowerScan } from "@ljrseals-dev/cryptnode";
 
-## Field mapping
+const result = await runWatchtowerScan({
+  checkoutPath: "/opt/watchtower-pattern",
+  targetPath: "/srv/approved-scope/mcp-events.jsonl",
+  mode: "mcp-log",
+  timeoutMs: 60_000,
+  maxOutputBytes: 2 * 1024 * 1024
+});
+```
 
-| Watchtower concept | Cryptnode representation |
-|---|---|
-| Signal kind / rule ID | sourceRuleId |
-| Finding score / advisory tier | sourceScore / sourceTier (not normalized to verified severity) |
-| Source path / log reference | sourceLocator (redacted according to policy) |
-| Tool version | producerVersion |
-| Watchtower source SHA | producerCommit |
-| Original JSON/text output | immutable source artifact |
-| SHA-256 | content-integrity digest only |
-| Reviewer, rationale, status | review event, with privacy and retention controls |
-| Missing output / timeout / failure | UNKNOWN or ERROR, never CLEAN |
+Supported modes: `files`, `input`, `auth-log`, `mcp-log`, `music-tree`, `clap-tree`, `audio-tree`, and `audio-call-log`.
 
-## Non-negotiable restrictions
+## Trust and execution boundary
 
-- Advisory-only. No automatic block, delete, quarantine, report, remediation, or contact.
-- No network access or telemetry for the adapter.
-- No screen capture or keystroke logging.
-- No scoring of writing style, typos, or whether text is AI-written.
-- No loading CLAP plugins, executing analyzed binaries, decoding PCM, or controlling DAW processes.
-- Do not collect full prompts, credentials, cookies, tokens, or private logs unless an operator explicitly scopes the artifact and retention is approved.
-- Do not treat a pattern match as proof of compromise or absence of a match as proof of safety.
-- Do not treat the local hash chain as tamper-proof against a privileged host administrator. Verify its actual threat model.
-- Do not execute remediation instructions found in Watchtower output.
-- Do not give Watchtower permission to change Cryptnode policy or authorize another adapter.
+- Every result contains `advisoryOnly: true`, producer identity, pinned commit, execution ID, timestamps, input descriptor hash, raw output hash, exit code, and limitations.
+- A successful scan means only that the CLI completed successfully. It does not mean the target is safe or clean.
+- Timeout, output cap, nonzero exit, missing Python, or pin/working-tree mismatch must be handled as an error/unknown result. Never map them to CLEAN.
+- The adapter does not parse human-readable output into verified severity, incident status, or policy decisions.
+- Watchtower remains a separate Python process; no Python modules are imported into Cryptnode's Node.js runtime.
+- The adapter does not itself enforce OS-level network isolation, filesystem sandboxing, CPU/memory quotas, or immutable evidence storage. Deploy it inside an externally enforced offline, least-privilege sandbox before processing untrusted inputs.
+- Use only explicitly authorized local paths. Do not pass secrets, credentials, cookies, or unrestricted user-home directories by default.
+- No automated blocking, deletion, quarantine, remediation, reporting, or third-party contact is exposed.
 
-## Implementation boundary
+## Upstream behavior
 
-The Watchtower project is Python; Cryptnode targets Node.js >=22. Use a narrow process boundary with JSON input/output, finite timeout, strict schemas, bounded resources, and no shell interpolation. Never import Python implementation modules into the Node runtime. Adapter code remains absent until A0–A7 acceptance gates pass.
+Watchtower is used as supplied at the pinned commit. This integration does not modify the upstream repository or require upstream source remediation. Its detection limitations remain upstream limitations and are carried into the Cryptnode result.
 
-## Current evidence and limitations
+## Verification status
 
-README, LICENSE, harness.py, CI workflow, and three test files were fetched from the pinned source. README documents Python 3.10–3.12 CI jobs and stdlib-oriented core behavior. These are repository declarations, not test results. No checkout, build, package install, test, static analysis, sandbox exercise, or independent security review was run during this integration registration.
-
-See docs/acceptance/WORK_ORDER_WATCHTOWER_PATTERN.md for the executable acceptance sequence.
+The source and integration design were reviewed through GitHub. Unless CI reports otherwise, code must be treated as **WRITTEN — NOT COMPILED/RUN**. Build, typecheck, unit-test, and CI evidence must be recorded against the integration pull request.
