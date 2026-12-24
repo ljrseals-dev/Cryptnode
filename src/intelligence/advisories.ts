@@ -124,7 +124,9 @@ function validateContext(context: AdvisoryIngestionContext): void {
     throw new Error("canonicalUrl must be HTTPS and must not contain credentials");
   }
   requireIso(context.retrievedAt, "retrievedAt");
-  if (context.sourceDocumentPath !== undefined && !context.sourceDocumentPath.trim()) throw new Error("sourceDocumentPath must be non-empty when supplied");
+  if (context.sourceDocumentPath !== undefined && !/^\$|^[A-Za-z][A-Za-z0-9_]*(?:\[\d+\])?(?:\.[A-Za-z][A-Za-z0-9_]*(?:\[\d+\])?)*$/.test(context.sourceDocumentPath)) {
+    throw new Error("sourceDocumentPath is invalid");
+  }
   for (const field of ["responseContentType", "responseEtag", "responseLastModified"] as const) {
     if (context[field] !== undefined && !context[field]!.trim()) throw new Error(`${field} must be non-empty when supplied`);
   }
@@ -132,6 +134,26 @@ function validateContext(context: AdvisoryIngestionContext): void {
     throw new Error("retrievalMethod is invalid");
   }
   if (!context.licenseTermsNote.trim()) throw new Error("licenseTermsNote is required; use an explicit unknown note when unresolved");
+}
+
+function resolveSourceDocumentPath(document: unknown, path: string): unknown {
+  if (path === "$") return document;
+  let current: unknown = document;
+  for (const segment of path.split(".")) {
+    const match = /^([A-Za-z][A-Za-z0-9_]*)(?:\[(\d+)\])?$/.exec(segment);
+    if (!match || !isRecord(current) || !Object.prototype.hasOwnProperty.call(current, match[1]!)) {
+      throw new Error("sourceDocumentPath does not resolve within rawRecordBytes");
+    }
+    current = current[match[1]!];
+    if (match[2] !== undefined) {
+      const index = Number(match[2]);
+      if (!Array.isArray(current) || !Number.isSafeInteger(index) || index >= current.length) {
+        throw new Error("sourceDocumentPath array index is invalid");
+      }
+      current = current[index];
+    }
+  }
+  return current;
 }
 
 function build(
@@ -169,8 +191,11 @@ function build(
   } catch {
     throw new Error("rawRecordBytes must contain valid UTF-8 JSON");
   }
-  if (JSON.stringify(parsed) !== JSON.stringify(rawRecord)) {
-    throw new Error("rawRecord must be the parsed value of rawRecordBytes");
+  const selectedRecord = context.sourceDocumentPath
+    ? resolveSourceDocumentPath(parsed, context.sourceDocumentPath)
+    : parsed;
+  if (JSON.stringify(selectedRecord) !== JSON.stringify(rawRecord)) {
+    throw new Error("rawRecord must be the selected value of rawRecordBytes at sourceDocumentPath");
   }
   const publishedAt = details.publishedAt;
   const modifiedAt = details.modifiedAt;
