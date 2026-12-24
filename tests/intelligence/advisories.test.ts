@@ -143,6 +143,28 @@ describe("provenance-preserving advisory ingestion", () => {
     expect(() => ingestVendorAdvisory(raw, new TextEncoder().encode("{}"), context)).toThrow(/parsed value/);
   });
 
+  it("rejects invalid UTF-8 and records above the byte budget", () => {
+    const raw = { advisoryId: "ACME-3", vendor: "Acme" };
+    expect(() => ingestVendorAdvisory(raw, new Uint8Array([0xff]), context)).toThrow(/UTF-8 JSON/);
+    expect(() => ingestVendorAdvisory(raw, new Uint8Array(MAX_ADVISORY_RECORD_BYTES + 1), context)).toThrow(/ingestion limit/);
+  });
+
+  it("bounds nested NVD configuration traversal", () => {
+    const raw: Record<string, unknown> = {
+      cve: { id: "CVE-2026-10004", configurations: [] },
+    };
+    let node: Record<string, unknown> = {};
+    const root = node;
+    for (let depth = 0; depth <= MAX_NVD_CONFIGURATION_DEPTH; depth += 1) {
+      const child: Record<string, unknown> = {};
+      node.nodes = [child];
+      node = child;
+    }
+    (raw.cve as Record<string, unknown>).configurations = [{ nodes: [root] }];
+    const bytes = new TextEncoder().encode(JSON.stringify(raw));
+    expect(() => ingestNvdCve(raw, bytes, context)).toThrow(/configuration depth exceeds/);
+  });
+
   it("fails closed on non-HTTPS canonical URLs and missing rights notes", () => {
     const raw = { advisoryId: "ACME-2", vendor: "Acme" };
     const { bytes } = input(raw);
