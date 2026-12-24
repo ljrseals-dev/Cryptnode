@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { EvidenceStore } from "../../src/evidence/store.js";
 import { ingestCisaKevEntry, ingestCveRecord, type AdvisoryIngestionContext } from "../../src/intelligence/advisories.js";
-import { persistAdvisoryIngestion } from "../../src/intelligence/advisory-persistence.js";
+import { correlatePersistedAdvisory, persistAdvisoryIngestion } from "../../src/intelligence/advisory-persistence.js";
 
 function cisaIngestion(retrievalMethod: AdvisoryIngestionContext["retrievalMethod"]) {
   const record = {
@@ -113,6 +113,40 @@ describe("advisory ingestion persistence", () => {
         value: { product: "Acme:Widget", version: "2.0.0", versionType: "semver" },
       });
       expect(await store.verify()).toMatchObject({ eventCount: 5, claimCount: 4, evidenceCount: 1 });
+      await store.close();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reconstructs and correlates an advisory using only durable evidence metadata and claims", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cryptnode-persisted-correlation-"));
+    try {
+      const store = await EvidenceStore.open(root);
+      const record = {
+        cveMetadata: { cveId: "CVE-2026-33333", datePublished: "2026-12-20T00:00:00.000Z" },
+        containers: { cna: {
+          providerMetadata: { shortName: "ACME" },
+          affected: [{ vendor: "Acme", product: "Widget", versions: [{
+            version: "1.0.0", lessThan: "2.0.0", versionType: "semver", status: "affected",
+          }] }],
+        } },
+      };
+      const bytes = new TextEncoder().encode(JSON.stringify(record));
+      const ingestion = ingestCveRecord(record, bytes, {
+        canonicalUrl: "https://www.cve.org/CVERecord?id=CVE-2026-33333",
+        retrievedAt: "2026-12-24T12:00:00.000Z",
+        retrievalMethod: "api",
+        licenseTermsNote: "CVE record terms not independently reviewed.",
+      });
+      const persisted = await persistAdvisoryIngestion(store, ingestion);
+      const correlation = correlatePersistedAdvisory(store, persisted.evidence.id, {
+        schemaVersion: "1.0.0", name: "Widget", vendor: "Acme", version: "1.5.0",
+      });
+      expect(correlation.evidenceId).toBe(persisted.evidence.id);
+      expect(correlation.correlation.disposition).toBe("SOURCE_ASSERTS_AFFECTED");
+      expect(correlation.correlation.sourceRecordSha256).toBe(ingestion.advisory.rawRecordSha256);
+      expect(correlation.correlation.identityVendor).toBe("Acme");
       await store.close();
     } finally {
       await rm(root, { recursive: true, force: true });
