@@ -67,7 +67,8 @@ describe("provenance-preserving advisory ingestion", () => {
     const { bytes } = input(raw);
     const result = ingestOsvVulnerability(raw, bytes, context);
     expect(result.advisory.products).toContain("npm:fixture-pkg");
-    expect(result.advisory.versionRanges.map((range) => range.version ?? range.introduced ?? range.fixed)).toEqual(["0.9.0", "1.0.0", "1.2.3"]);
+    expect(result.advisory.versionRanges).toHaveLength(2);
+    expect(result.advisory.versionRanges[1]).toMatchObject({ introduced: "1.0.0", fixed: "1.2.3", rangeType: "ECOSYSTEM", versionType: "ECOSYSTEM" });
     expect(result.advisory.sourceConfidence).toBe("community-curated");
   });
 

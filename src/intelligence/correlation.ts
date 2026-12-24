@@ -111,12 +111,11 @@ function parseSemVer(value: string, allowZeroSentinel = false): ParsedSemVer | n
     return identifier;
   }) : [];
   if (prerelease.some(identifier => identifier === null)) return null;
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
-    prerelease: prerelease as (string | number)[],
-  };
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (![major, minor, patch].every(Number.isSafeInteger)) return null;
+  return { major, minor, patch, prerelease: prerelease as (string | number)[] };
 }
 
 function compareIdentifiers(left: string | number, right: string | number): number {
@@ -146,6 +145,8 @@ export function compareSemVer(left: string, right: string): -1 | 0 | 1 | null {
     a.prerelease.length > b.prerelease.length ? 1 : 0;
 }
 
+const KNOWN_ECOSYSTEMS = new Set(["npm", "pypi", "go", "maven", "nuget", "rubygems", "cargo", "hex", "composer", "swift", "pub", "apk", "deb", "rpm"]);
+
 function productLabelMatch(label: string, identity: AdvisoryIdentity): ProductMatch {
   const normalized = lower(label);
   const name = lower(identity.name);
@@ -156,8 +157,12 @@ function productLabelMatch(label: string, identity: AdvisoryIdentity): ProductMa
   const left = normalized.slice(0, separator);
   const right = normalized.slice(separator + 1);
   if (right !== name) return "none";
-  if (isPackageIdentity(identity) && lower(identity.ecosystem) === left) return "exact";
-  if (!isPackageIdentity(identity) && lower(identity.vendor) === left) return "exact";
+  if (isPackageIdentity(identity)) {
+    if (lower(identity.ecosystem) === left) return "exact";
+    if (KNOWN_ECOSYSTEMS.has(left)) return "none";
+  } else if (lower(identity.vendor) === left) {
+    return "exact";
+  }
   return "candidate";
 }
 
@@ -235,18 +240,23 @@ function assessSemVerRange(range: AdvisoryVersionRange, version: string): Versio
 }
 
 function assessRange(range: AdvisoryVersionRange, version: string | undefined, identity: AdvisoryIdentity): Omit<VersionRangeResult, "rangeIndex"> {
-  if (!version) return { assessment: "unknown", reason: "No installed version was supplied." };
   if (range.cpeCriteria && identity.cpe) {
     const criteria = parseCpe(range.cpeCriteria);
     const actual = parseCpe(identity.cpe);
     if (!criteria || !actual || !cpeCriteriaMatches(range.cpeCriteria, identity.cpe)) {
       return { assessment: "outside-source-range", reason: "Concrete CPE does not match the source CPE criterion." };
     }
-    if (criteria.version === "*") return { assessment: "unknown", reason: "CPE matched, but source version bounds are not comparable without an explicit version type." };
-    return lower(criteria.version) === lower(version)
+    if (criteria.version === "*") {
+      return { assessment: "unknown", reason: "CPE matched, but source version bounds are not comparable without an explicit version type." };
+    }
+    if (version && lower(version) !== lower(actual.version)) {
+      return { assessment: "unknown", reason: "Package version conflicts with the version embedded in its CPE identity." };
+    }
+    return lower(criteria.version) === lower(actual.version)
       ? { assessment: "source-asserts-affected", reason: "Concrete CPE version exactly matches the source CPE criterion." }
       : { assessment: "outside-source-range", reason: "Concrete CPE version differs from the exact source CPE criterion." };
   }
+  if (!version) return { assessment: "unknown", reason: "No installed version was supplied." };
   const hasSemverBounds = Boolean(
     range.introduced || range.fixed || range.lastAffected || range.versionStartIncluding ||
     range.versionStartExcluding || range.versionEndIncluding || range.versionEndExcluding,
@@ -303,6 +313,15 @@ export function matchAdvisoryToIdentity(
       identityName: identity.name,
       ...(identity.version ? { identityVersion: identity.version } : {}),
       productMatch, disposition: "INSUFFICIENT_EVIDENCE", rangeResults: [], limitations,
+    };
+  }
+  if (productMatch === "candidate") {
+    return {
+      advisoryId: advisory.advisoryId, source: advisory.source,
+      identityName: identity.name,
+      ...(identity.version ? { identityVersion: identity.version } : {}),
+      productMatch, disposition: "PRODUCT_MATCH_VERSION_UNKNOWN", rangeResults: [],
+      limitations: [...limitations, "Vendor/product identity was only a candidate match; exact vendor or CPE identity is required before version assessment."],
     };
   }
 

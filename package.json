@@ -14,7 +14,9 @@
     "./contracts": "./dist/integrations/contracts/index.js",
     "./authorization": "./dist/authorization/index.js",
     "./watchtower": "./dist/integrations/watchtower/index.js",
-    "./god-hand": "./dist/integrations/god-hand/index.js"
+    "./god-hand": "./dist/integrations/god-hand/index.js",
+    "./advisories": "./dist/intelligence/advisories.js",
+    "./correlation": "./dist/intelligence/correlation.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
