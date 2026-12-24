@@ -95,6 +95,57 @@ jobs:
           path: artifacts/
           retention-days: 30
 
+  syft-repository-inventory:
+    name: Pinned Syft repository inventory
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify pinned Syft
+        env:
+          SYFT_VERSION: 1.58.0
+          SYFT_SHA256: 8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8
+        run: |
+          set -euo pipefail
+          archive="syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          url="https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/${archive}"
+          curl --fail --location --retry 3 --output "$archive" "$url"
+          echo "${SYFT_SHA256}  ${archive}" | sha256sum --check --status
+          mkdir -p .tools
+          tar -xzf "$archive" -C .tools syft
+          .tools/syft version
+      - name: Generate full-checkout CycloneDX inventory
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          .tools/syft scan dir:. -o cyclonedx-json=artifacts/cryptnode.cdx.json
+      - name: Validate inventory and record scanner provenance
+        env:
+          SYFT_VERSION: 1.58.0
+          SYFT_SHA256: 8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const bom = JSON.parse(fs.readFileSync('artifacts/cryptnode.cdx.json', 'utf8'));
+          if (bom.bomFormat !== 'CycloneDX' || !Array.isArray(bom.components)) {
+            throw new Error('CycloneDX document is malformed');
+          }
+          if (bom.components.length === 0) {
+            throw new Error('CycloneDX component inventory is empty');
+          }
+          fs.writeFileSync('artifacts/syft-provenance.txt', [
+            `syft_version=${process.env.SYFT_VERSION}`,
+            `syft_archive_sha256=${process.env.SYFT_SHA256}`,
+            `component_count=${bom.components.length}`,
+            `sbom_sha256=${(await import('node:crypto')).createHash('sha256').update(fs.readFileSync('artifacts/cryptnode.cdx.json')).digest('hex')}`
+          ].join('\n') + '\n');
+          console.log(`CycloneDX components: ${bom.components.length}`);
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cryptnode-syft-cyclonedx
+          path: artifacts/
+          retention-days: 30
+
   python-inference:
     runs-on: ubuntu-latest
     steps:
