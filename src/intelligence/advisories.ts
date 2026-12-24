@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import type { RetrievalMethod } from "../evidence/provenance.js";
 
-export const ADVISORY_SCHEMA_VERSION = "1.1.0" as const;
-export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.3" as const;
+export const ADVISORY_SCHEMA_VERSION = "1.2.0" as const;
+export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.4" as const;
 export const MAX_ADVISORY_RECORD_BYTES = 10 * 1024 * 1024;
 export const MAX_NVD_CONFIGURATION_DEPTH = 64;
 export const MAX_NVD_CONFIGURATION_NODES = 10_000;
@@ -50,6 +50,10 @@ export interface NormalizedAdvisory {
   dueDate?: string;
   retrievedAt: string;
   retrievalMethod: RetrievalMethod;
+  sourceDocumentPath?: string;
+  responseContentType?: string;
+  responseEtag?: string;
+  responseLastModified?: string;
   products: readonly string[];
   versionRanges: readonly AdvisoryVersionRange[];
   claims: readonly AdvisoryClaim[];
@@ -72,6 +76,10 @@ export interface AdvisoryIngestionContext {
   canonicalUrl: string;
   retrievedAt: string;
   retrievalMethod?: RetrievalMethod;
+  sourceDocumentPath?: string;
+  responseContentType?: string;
+  responseEtag?: string;
+  responseLastModified?: string;
   licenseTermsNote: string;
 }
 
@@ -116,6 +124,10 @@ function validateContext(context: AdvisoryIngestionContext): void {
     throw new Error("canonicalUrl must be HTTPS and must not contain credentials");
   }
   requireIso(context.retrievedAt, "retrievedAt");
+  if (context.sourceDocumentPath !== undefined && !context.sourceDocumentPath.trim()) throw new Error("sourceDocumentPath must be non-empty when supplied");
+  for (const field of ["responseContentType", "responseEtag", "responseLastModified"] as const) {
+    if (context[field] !== undefined && !context[field]!.trim()) throw new Error(`${field} must be non-empty when supplied`);
+  }
   if (context.retrievalMethod !== undefined && !["api", "bulk-download", "manual", "vendor-advisory", "public-disclosure", "unknown"].includes(context.retrievalMethod)) {
     throw new Error("retrievalMethod is invalid");
   }
@@ -186,6 +198,10 @@ function build(
     publisher,
     retrievedAt: context.retrievedAt,
     retrievalMethod,
+    ...(context.sourceDocumentPath ? { sourceDocumentPath: context.sourceDocumentPath } : {}),
+    ...(context.responseContentType ? { responseContentType: context.responseContentType } : {}),
+    ...(context.responseEtag ? { responseEtag: context.responseEtag } : {}),
+    ...(context.responseLastModified ? { responseLastModified: context.responseLastModified } : {}),
     products,
     versionRanges,
     claims: details.claims ?? [],
