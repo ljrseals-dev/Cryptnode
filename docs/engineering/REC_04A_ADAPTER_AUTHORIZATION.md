@@ -3,8 +3,8 @@
 **Repository:** `ljrseals-dev/Cryptnode`  
 **Branch:** `cryptnode/rec-04a-mandatory-adapter-authorization`  
 **Base:** `27fa91bf27f0f8635f4d60a9f2b7acede17f3eb7`  
-**Current implementation head:** `73cc40df6acd14459abd4cb94dfa90356143edac` (before this documentation update)  
-**Status:** IMPLEMENTED ON BRANCH — CI NOT YET RUN / NOT VERIFIED
+**Verified code head:** `d8412d55a9ff571686fa6690b716f43ccce7e485`  
+**Status:** IMPLEMENTED ON BRANCH — EXACT-HEAD CI VERIFIED; PR #24 OPEN
 
 ## Scope
 
@@ -32,8 +32,10 @@ The authorization audit is still in-memory. This is not OS-enforced sandboxing. 
 
 ## Verification gate
 
-- Exact-head GitHub Actions Node job must pass typecheck, build, tests, and dependency audit step.
-- Exact-head Python inference job must pass.
-- The new denial tests must show zero `spawn` calls and no temporary workspace creation.
+- Exact-head GitHub Actions Node job passed typecheck, build, all 53 tests, dependency audit step, and build-evidence artifact upload (run `51528082494`).
+- Exact-head Python inference job passed (run `51528082494`).
+- Watchtower pinned fixture passed (run `51528082440`).
+- God Hand pinned monitor replay passed (run `51528082517`).
+- The new denial tests assert zero `spawn` calls and no temporary workspace creation.
 - No merge with missing, red, or stale CI.
 - Apple Cider model-backed execution and independent `review_falsifier` / `review_attack_validator` reviews are NOT RUN in this environment.

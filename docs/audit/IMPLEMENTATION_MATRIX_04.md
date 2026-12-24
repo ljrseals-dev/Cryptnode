@@ -25,7 +25,7 @@
 | Watchtower adapter | IMPLEMENTED — VERIFIED (fixture CI) | src/integrations/watchtower | Authorization before process spawn |
 | God Hand replay adapter | IMPLEMENTED — VERIFIED (fixture CI) | src/integrations/god-hand | Authorization before process spawn |
 | Authorization engine | IMPLEMENTED — PARTIAL integration | src/authorization/engine.ts + adapter-gate.ts | Host-supplied request is not authenticated; audit remains in-memory |
-| Watchtower authorization gate | IMPLEMENTED ON REC-04A BRANCH — CI PENDING | `adapter-gate.ts`; required auth + workspaceRoot | Exact-head CI, trusted approval authority remains outstanding |
+| Watchtower authorization gate | IMPLEMENTED ON REC-04A BRANCH — CI VERIFIED | `adapter-gate.ts`; required auth + workspaceRoot | Runs 51528082494, 51528082440, 51528082517 passed; trusted approval authority remains outstanding |
 | God Hand authorization gate | IMPLEMENTED ON REC-04A BRANCH — CI PENDING | `adapter-gate.ts`; required auth + workspaceRoot | Exact-head CI, trusted approval authority remains outstanding |
 | OS-enforced isolation | BLOCKED / PLANNED | No worker sandbox in adapter code | Disposable isolated worker; fail closed without supported controls |
 | Static SCA inventory | PLANNED | No complete implementation found | Read-only npm/Python manifests and lockfiles |
