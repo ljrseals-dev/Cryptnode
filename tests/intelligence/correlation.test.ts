@@ -6,6 +6,7 @@ import type { PackageIdentity, SoftwareIdentity } from "../../src/intelligence/m
 const context: AdvisoryIngestionContext = {
   canonicalUrl: "https://example.invalid/advisory",
   retrievedAt: "2026-12-24T00:00:00Z",
+  retrievalMethod: "manual",
   licenseTermsNote: "Synthetic fixture; no source terms asserted.",
 };
 
