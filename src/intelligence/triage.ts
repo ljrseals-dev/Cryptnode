@@ -61,6 +61,7 @@ export interface TriageFinding {
   identityEcosystem?: string;
   correlationDisposition: CorrelationDisposition;
   sourceListedInCisaKev: boolean;
+  kevEvidenceIds: readonly string[];
   ransomwareCampaignUse?: string;
   sourceSeverity?: string;
   cvssVectors: readonly string[];
@@ -178,10 +179,11 @@ function makeFinding(
   advisory: NormalizedAdvisory,
   evidenceId: string,
   correlation: AdvisoryIdentityCorrelation,
+  kevContext: { evidenceIds: readonly string[]; ransomwareCampaignUse?: string },
 ): TriageFinding {
-  const sourceListedInCisaKev = advisory.claims.some(claim =>
-    claim.kind === "exploited-vulnerability" && claim.value === "listed-in-cisa-kev-catalog");
-  const ransomwareCampaignUse = advisory.claims.find(claim => claim.kind === "ransomware-campaign-use")?.value;
+  const sourceListedInCisaKev = kevContext.evidenceIds.length > 0;
+  const kevEvidenceIds = [...new Set(kevContext.evidenceIds)];
+  const ransomwareCampaignUse = kevContext.ransomwareCampaignUse ?? advisory.claims.find(claim => claim.kind === "ransomware-campaign-use")?.value;
   const sourceSeverity = advisory.claims.find(claim => claim.kind === "severity")?.value;
   const cvssVectors = advisory.claims.filter(claim => claim.kind === "cvss-vector").map(claim => claim.value);
   const plan = recommendationFor(correlation.disposition, sourceListedInCisaKev);
@@ -190,7 +192,7 @@ function makeFinding(
   const subjectId = `${entry.assetId}:${entry.entryId}:${advisory.advisoryId}`;
   const decision = evaluateDecision({
     subjectId,
-    sourceEvidenceIds: [evidenceId],
+    sourceEvidenceIds: [evidenceId, ...kevEvidenceIds.filter(id => id !== evidenceId)],
     unresolvedConflictIds: [],
     hashVerificationFailed: false,
     sourceIdentityUnverified: true,
@@ -201,7 +203,7 @@ function makeFinding(
     independentVerificationPresent: false,
   });
   const findingId = `triage:${sha256Hex(new TextEncoder().encode([
-    snapshotHash, entry.entryId, evidenceId, correlation.disposition,
+    snapshotHash, entry.entryId, evidenceId, correlation.disposition, ...kevEvidenceIds,
   ].join("\0")))}`;
   return {
     findingId,
@@ -222,6 +224,7 @@ function makeFinding(
     ...(isPackageIdentity(identity) ? { identityEcosystem: identity.ecosystem } : {}),
     correlationDisposition: correlation.disposition,
     sourceListedInCisaKev,
+    kevEvidenceIds,
     ...(ransomwareCampaignUse ? { ransomwareCampaignUse } : {}),
     ...(sourceSeverity ? { sourceSeverity } : {}),
     cvssVectors,
@@ -273,6 +276,17 @@ export class TriageEngine {
       ).advisory,
     }));
 
+    const kevByCve = new Map<string, { evidenceIds: string[]; ransomwareCampaignUse?: string }>();
+    for (const persisted of reconstructed) {
+      if (persisted.advisory.source !== "cisa-kev" ||
+          !persisted.advisory.claims.some(claim => claim.kind === "exploited-vulnerability")) continue;
+      const current = kevByCve.get(persisted.advisory.advisoryId) ?? { evidenceIds: [] };
+      current.evidenceIds.push(persisted.evidence.id);
+      const ransomwareUse = persisted.advisory.claims.find(claim => claim.kind === "ransomware-campaign-use")?.value;
+      if (ransomwareUse) current.ransomwareCampaignUse = ransomwareUse;
+      kevByCve.set(persisted.advisory.advisoryId, current);
+    }
+
     const findings: TriageFinding[] = [];
     const assessedPairCount = snapshot.entries.length * reconstructed.length;
     for (const entry of snapshot.entries) {
@@ -283,6 +297,7 @@ export class TriageEngine {
         findings.push(makeFinding(
           snapshot, inventorySnapshotHash, entry, persisted.advisory,
           persisted.evidence.id, correlation,
+          kevByCve.get(persisted.advisory.advisoryId) ?? { evidenceIds: [] },
         ));
       }
     }
