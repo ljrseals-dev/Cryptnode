@@ -3,6 +3,8 @@ name: God Hand Pinned Monitor Fixture
 on:
   pull_request:
     paths:
+      - "src/authorization/**"
+      - "tests/authorization/**"
       - "src/integrations/god-hand/**"
       - "tests/integrations/god-hand-fixture.mjs"
       - ".github/workflows/god-hand-fixture.yml"
