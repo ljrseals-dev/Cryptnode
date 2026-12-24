@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -140,13 +140,30 @@ describe("advisory ingestion persistence", () => {
         licenseTermsNote: "CVE record terms not independently reviewed.",
       });
       const persisted = await persistAdvisoryIngestion(store, ingestion);
-      const correlation = correlatePersistedAdvisory(store, persisted.evidence.id, {
+      const correlation = await correlatePersistedAdvisory(store, persisted.evidence.id, {
         schemaVersion: "1.0.0", name: "Widget", vendor: "Acme", version: "1.5.0",
       });
       expect(correlation.evidenceId).toBe(persisted.evidence.id);
       expect(correlation.correlation.disposition).toBe("SOURCE_ASSERTS_AFFECTED");
       expect(correlation.correlation.sourceRecordSha256).toBe(ingestion.advisory.rawRecordSha256);
       expect(correlation.correlation.identityVendor).toBe("Acme");
+      await store.close();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses persisted correlation when the original evidence blob is modified", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cryptnode-persisted-correlation-tamper-"));
+    try {
+      const store = await EvidenceStore.open(root);
+      const ingestion = cisaIngestion("api");
+      const persisted = await persistAdvisoryIngestion(store, ingestion);
+      const blobPath = join(root, "blobs", "sha256", persisted.evidence.contentHash.slice(0, 2), persisted.evidence.contentHash);
+      await writeFile(blobPath, "tampered after ingestion");
+      await expect(correlatePersistedAdvisory(store, persisted.evidence.id, {
+        schemaVersion: "1.0.0", name: "Widget", vendor: "Acme", version: "1.2.3",
+      })).rejects.toThrow("STORE_BLOB_INTEGRITY_FAILED");
       await store.close();
     } finally {
       await rm(root, { recursive: true, force: true });
