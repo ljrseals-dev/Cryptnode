@@ -6,16 +6,10 @@ describe("Watchtower integration contract", () => {
     expect(WATCHTOWER_REPOSITORY).toBe("ljrseals-dev/watchtower-pattern");
     expect(WATCHTOWER_PIN).toMatch(/^[a-f0-9]{40}$/);
   });
-
   it("builds argument arrays without shell interpolation", () => {
-    expect(buildWatchtowerArgs("mcp-log", "/tmp/log with spaces.jsonl")).toEqual([
-      "harness.py", "scan", "--mcp-log", "/tmp/log with spaces.jsonl"
-    ]);
-    expect(buildWatchtowerArgs("files", "/tmp/target; touch /tmp/nope")).toEqual([
-      "harness.py", "scan", "/tmp/target; touch /tmp/nope"
-    ]);
+    expect(buildWatchtowerArgs("mcp-log", "/tmp/log with spaces.jsonl")).toEqual(["harness.py", "scan", "--mcp-log", "/tmp/log with spaces.jsonl"]);
+    expect(buildWatchtowerArgs("files", "/tmp/target; touch /tmp/nope")).toEqual(["harness.py", "scan", "/tmp/target; touch /tmp/nope"]);
   });
-
   it("rejects empty input paths", () => {
     expect(() => buildWatchtowerArgs("input", " ")).toThrow("targetPath is required");
   });
