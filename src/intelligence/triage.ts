@@ -288,14 +288,16 @@ export class TriageEngine {
     if (snapshotBytes.byteLength > MAX_INVENTORY_SNAPSHOT_BYTES) throw new Error("INVENTORY_SNAPSHOT_TOO_LARGE");
     const inventorySnapshotHash = sha256Hex(snapshotBytes);
     const advisoryEvidence = evidence.filter(record => record.advisoryMetadata !== undefined);
-    const allClaims = this.store.listClaims();
+    const assessedPairCount = snapshot.entries.length * advisoryEvidence.length;
+    if (assessedPairCount > MAX_ASSESSED_PAIRS) throw new Error("TRIAGE_ASSESSED_PAIR_LIMIT");
+    const allClaims = snapshot.entries.length > 0 ? this.store.listClaims() : [];
     const claimsByEvidence = new Map<string, typeof allClaims>();
     for (const claim of allClaims) {
       const current = claimsByEvidence.get(claim.sourceEvidenceId) ?? [];
       current.push(claim);
       claimsByEvidence.set(claim.sourceEvidenceId, current);
     }
-    const reconstructed = advisoryEvidence.map(record => ({
+    const reconstructed = snapshot.entries.length === 0 ? [] : advisoryEvidence.map(record => ({
       evidence: record,
       advisory: reconstructVerifiedPersistedAdvisory(
         this.store, record.id, claimsByEvidence.get(record.id) ?? [], record,
@@ -316,8 +318,6 @@ export class TriageEngine {
       kevByCve.set(persisted.advisory.advisoryId, current);
     }
 
-    const assessedPairCount = snapshot.entries.length * reconstructed.length;
-    if (assessedPairCount > MAX_ASSESSED_PAIRS) throw new Error("TRIAGE_ASSESSED_PAIR_LIMIT");
     const findings: TriageFinding[] = [];
     for (const entry of snapshot.entries) {
       for (const persisted of reconstructed) {
