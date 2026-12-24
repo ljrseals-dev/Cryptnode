@@ -1,8 +1,11 @@
 import { TextEncoder } from "node:util";
-import { sha256Hex, type EvidenceRecord } from "../evidence/provenance.js";
+import { sha256Hex, type AdvisoryEvidenceMetadata, type EvidenceRecord } from "../evidence/provenance.js";
 import { EvidenceStore } from "../evidence/store.js";
 import type { IntelligenceClaim } from "./claims.js";
-import type { AdvisoryIngestionResult } from "./advisories.js";
+import { ADVISORY_PARSER_VERSION, ADVISORY_SCHEMA_VERSION } from "./advisories.js";
+import type { AdvisoryClaim, AdvisoryIngestionResult, AdvisoryVersionRange, NormalizedAdvisory } from "./advisories.js";
+import { matchAdvisoryToIdentity, type AdvisoryIdentityCorrelation } from "./correlation.js";
+import type { PackageIdentity, SoftwareIdentity } from "./models/records.js";
 
 export interface PersistedAdvisoryIngestion {
   evidence: EvidenceRecord;
@@ -59,6 +62,16 @@ export async function persistAdvisoryIngestion(
       "SHA-256 integrity does not authenticate the publisher or establish factual truth.",
     ],
     ...(advisory.publishedAt ? { publishedAt: advisory.publishedAt } : {}),
+    advisoryMetadata: {
+      source: advisory.source,
+      sourceIdentifier: advisory.sourceIdentifier,
+      advisoryId: advisory.advisoryId,
+      sourceConfidence: advisory.sourceConfidence,
+      schemaVersion: advisory.schemaVersion,
+      parserVersion: advisory.parserVersion,
+      ingestionStatus: advisory.ingestionStatus,
+      licenseTermsNote: advisory.licenseTermsNote,
+    } satisfies AdvisoryEvidenceMetadata,
     ...(advisory.modifiedAt ? { documentRevision: advisory.modifiedAt } : {}),
   };
   const storedEvidence = await store.recordEvidence(evidence, rawRecordBytes);
@@ -112,3 +125,92 @@ export async function persistAdvisoryIngestion(
   }
   return { evidence: storedEvidence, claims: storedClaims };
 }
+
+export interface PersistedAdvisoryCorrelation {
+  evidenceId: string;
+  correlation: AdvisoryIdentityCorrelation;
+}
+
+/**
+ * Rebuild the normalized advisory view from durable evidence metadata and
+ * append-only claims, then run the same source-scoped correlation function.
+ * No raw source bytes are reinterpreted or fetched during this operation.
+ */
+export async function correlatePersistedAdvisory(
+  store: EvidenceStore,
+  evidenceId: string,
+  identity: PackageIdentity | SoftwareIdentity,
+): Promise<PersistedAdvisoryCorrelation> {
+  await store.verify();
+  const evidence = store.listEvidence().find(record => record.id === evidenceId);
+  if (!evidence) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
+  const metadata = evidence.advisoryMetadata;
+  if (!metadata) throw new Error("PERSISTED_EVIDENCE_IS_NOT_AN_ADVISORY");
+  const claims = store.listClaims().filter(claim => claim.sourceEvidenceId === evidenceId && claim.verification === "source-reported");
+  if (claims.some(claim => claim.subjectId !== metadata.advisoryId ||
+      claim.sourceName !== evidence.sourceOrganization || claim.observedAt !== evidence.acquiredAt ||
+      claim.sourcePath === undefined)) {
+    throw new Error("PERSISTED_ADVISORY_CLAIM_PROVENANCE_MISMATCH");
+  }
+
+  const versionRanges = claims
+    .filter(claim => claim.kind === "version-range")
+    .map(claim => {
+      if (typeof claim.value !== "object" || claim.value === null || Array.isArray(claim.value) ||
+          typeof (claim.value as { product?: unknown }).product !== "string") {
+        throw new Error("PERSISTED_ADVISORY_VERSION_RANGE_INVALID");
+      }
+      const range = claim.value as Record<string, unknown>;
+      const optionalFields = [
+        "ecosystem", "packageName", "packagePurl", "cpeCriteria", "version", "versionType",
+        "rangeType", "introduced", "fixed", "lastAffected", "limit", "versionStartIncluding",
+        "versionStartExcluding", "versionEndIncluding", "versionEndExcluding", "status",
+      ];
+      if (optionalFields.some(field => range[field] !== undefined && typeof range[field] !== "string")) {
+        throw new Error("PERSISTED_ADVISORY_VERSION_RANGE_INVALID");
+      }
+      return range as unknown as AdvisoryVersionRange;
+    });
+
+  const sourceClaims = claims
+    .filter(claim => claim.kind !== "version-range" &&
+      !(claim.kind === "fixed-version" && claim.sourcePath?.startsWith("versionRanges[")))
+    .filter(claim => claim.sourcePath !== undefined)
+    .map(claim => {
+      const value = typeof claim.value === "string" ? claim.value : JSON.stringify(claim.value);
+      if (value === undefined) throw new Error("PERSISTED_ADVISORY_CLAIM_NOT_SERIALIZABLE");
+      const sourceClaim: AdvisoryClaim = {
+        kind: claim.kind as AdvisoryClaim["kind"],
+        value,
+        sourcePath: claim.sourcePath!,
+      };
+      return sourceClaim;
+    });
+
+  const advisory: NormalizedAdvisory = {
+    schemaVersion: metadata.schemaVersion as typeof ADVISORY_SCHEMA_VERSION,
+    source: metadata.source,
+    sourceIdentifier: metadata.sourceIdentifier,
+    advisoryId: metadata.advisoryId,
+    canonicalUrl: evidence.sourceUrl,
+    publisher: evidence.sourceOrganization,
+    retrievedAt: evidence.acquiredAt,
+    retrievalMethod: evidence.retrievalMethod,
+    products: evidence.relatedTechnologies,
+    versionRanges,
+    claims: sourceClaims,
+    sourceConfidence: metadata.sourceConfidence,
+    rawRecordSha256: evidence.contentHash,
+    parserVersion: metadata.parserVersion as typeof ADVISORY_PARSER_VERSION,
+    licenseTermsNote: metadata.licenseTermsNote,
+    ingestionStatus: metadata.ingestionStatus,
+    limitations: evidence.limitations,
+    ...(evidence.publishedAt ? { publishedAt: evidence.publishedAt } : {}),
+    ...(evidence.documentRevision ? { modifiedAt: evidence.documentRevision } : {}),
+  };
+  return {
+    evidenceId,
+    correlation: matchAdvisoryToIdentity(advisory, identity),
+  };
+}
+
