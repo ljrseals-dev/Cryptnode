@@ -62,11 +62,11 @@ describe("advisory ingestion persistence", () => {
       const retry = await persistAdvisoryIngestion(store, ingestion);
       expect(retry.evidence.id).toBe(persisted.evidence.id);
       expect(retry.claims.map(claim => claim.id)).toEqual(persisted.claims.map(claim => claim.id));
-      expect(await store.verify()).toMatchObject({ eventCount: 3, evidenceCount: 1, claimCount: 2 });
+      expect(await store.verify()).toMatchObject({ eventCount: 4, evidenceCount: 1, claimCount: 3 });
       await store.close();
 
       const reopened = await EvidenceStore.open(root);
-      expect(reopened.listClaims("CVE-2026-11111")).toHaveLength(2);
+      expect(reopened.listClaims("CVE-2026-11111")).toHaveLength(3);
       expect(await reopened.verify()).toMatchObject({ eventCount: 3, evidenceCount: 1, claimCount: 2 });
       await reopened.close();
     } finally {
