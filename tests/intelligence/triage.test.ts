@@ -35,6 +35,8 @@ function kevIngestion(campaignUse = "Known", retrievedAt = "2026-12-24T12:01:00.
     cveID: "CVE-2026-77777",
     vendorProject: "Acme",
     product: "Widget",
+    vulnerabilityName: "Acme Widget vulnerability",
+    shortDescription: "Synthetic triage fixture.",
     dateAdded: "2026-12-20",
     knownRansomwareCampaignUse: campaignUse,
     requiredAction: "Apply vendor updates.",
