@@ -14,6 +14,7 @@ export type {
 
 export * from "./integrations/contracts/index.js";
 export * from "./intelligence/claims.js";
+export * from "./intelligence/advisories.js";
 export * from "./intelligence/models/index.js";
 export * from "./intelligence/decision-gate.js";
 export * from "./authorization/index.js";
