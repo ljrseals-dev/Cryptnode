@@ -136,25 +136,41 @@ export interface PersistedAdvisoryCorrelation {
  * append-only claims, then run the same source-scoped correlation function.
  * No raw source bytes are reinterpreted or fetched during this operation.
  */
-export function correlatePersistedAdvisory(
+export async function correlatePersistedAdvisory(
   store: EvidenceStore,
   evidenceId: string,
   identity: PackageIdentity | SoftwareIdentity,
-): PersistedAdvisoryCorrelation {
+): Promise<PersistedAdvisoryCorrelation> {
+  const stored = await store.readEvidence(evidenceId);
+  if (!stored) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
   const evidence = store.listEvidence().find(record => record.id === evidenceId);
   if (!evidence) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
   const metadata = evidence.advisoryMetadata;
   if (!metadata) throw new Error("PERSISTED_EVIDENCE_IS_NOT_AN_ADVISORY");
-  const claims = store.listClaims().filter(claim => claim.sourceEvidenceId === evidenceId);
+  const claims = store.listClaims().filter(claim => claim.sourceEvidenceId === evidenceId && claim.verification === "source-reported");
+  if (claims.some(claim => claim.subjectId !== metadata.advisoryId ||
+      claim.sourceName !== evidence.sourceOrganization || claim.observedAt !== evidence.acquiredAt ||
+      claim.sourcePath === undefined)) {
+    throw new Error("PERSISTED_ADVISORY_CLAIM_PROVENANCE_MISMATCH");
+  }
 
   const versionRanges = claims
     .filter(claim => claim.kind === "version-range")
     .map(claim => {
-      if (typeof claim.value !== "object" || claim.value === null ||
+      if (typeof claim.value !== "object" || claim.value === null || Array.isArray(claim.value) ||
           typeof (claim.value as { product?: unknown }).product !== "string") {
         throw new Error("PERSISTED_ADVISORY_VERSION_RANGE_INVALID");
       }
-      return claim.value as AdvisoryVersionRange;
+      const range = claim.value as Record<string, unknown>;
+      const optionalFields = [
+        "ecosystem", "packageName", "packagePurl", "cpeCriteria", "version", "versionType",
+        "rangeType", "introduced", "fixed", "lastAffected", "limit", "versionStartIncluding",
+        "versionStartExcluding", "versionEndIncluding", "versionEndExcluding", "status",
+      ];
+      if (optionalFields.some(field => range[field] !== undefined && typeof range[field] !== "string")) {
+        throw new Error("PERSISTED_ADVISORY_VERSION_RANGE_INVALID");
+      }
+      return range as unknown as AdvisoryVersionRange;
     });
 
   const sourceClaims = claims
