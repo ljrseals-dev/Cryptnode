@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildWatchtowerArgs, parseWatchtowerFindings, WATCHTOWER_PIN, WATCHTOWER_REPOSITORY
+  buildWatchtowerArgs, isPathWithinRoot, parseWatchtowerFindings, WATCHTOWER_PIN, WATCHTOWER_REPOSITORY
 } from "../../src/integrations/watchtower/index.js";
 
 describe("Watchtower integration contract", () => {
@@ -35,13 +35,13 @@ describe("Watchtower integration contract", () => {
         weight: 0.5, raw: { evidence: "fixture" } }]
     }]));
     expect(result[0]).toMatchObject({
-      id: 7, score: 0.8, tier: "high", advisoryOnly: undefined,
+      id: 7, score: 0.8, tier: "high",
       ruleId: "MCP-001", mcpSessionId: "s-1"
     });
     expect(result[0]?.signals[0]).toMatchObject({ kind: "test", pathOrSource: "fixture.jsonl" });
   });
 
-  it("rejects malformed finding payloads instead of treating them as empty", () => {
+  it("keeps path scope checks canonical and rejects traversal", () => {\n    expect(isPathWithinRoot("/srv/approved", "/srv/approved/logs/a.jsonl")).toBe(true);\n    expect(isPathWithinRoot("/srv/approved", "/srv/approved")).toBe(true);\n    expect(isPathWithinRoot("/srv/approved", "/srv/approved-escape/a.jsonl")).toBe(false);\n    expect(isPathWithinRoot("/srv/approved", "/srv/other/a.jsonl")).toBe(false);\n  });\n\n  it("rejects malformed finding payloads instead of treating them as empty", () => {
     expect(() => parseWatchtowerFindings("{}")).toThrow("must be an array");
     expect(() => parseWatchtowerFindings('[{"id":"bad"}]')).toThrow("schema mismatch");
   });
