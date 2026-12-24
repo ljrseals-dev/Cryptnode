@@ -64,6 +64,10 @@ function isPackageIdentity(identity: AdvisoryIdentity): identity is PackageIdent
   return "ecosystem" in identity;
 }
 
+function identityCpe(identity: AdvisoryIdentity): string | undefined {
+  return isPackageIdentity(identity) ? undefined : identity.cpe;
+}
+
 function splitCpeFields(value: string): string[] | null {
   if (!value.startsWith("cpe:2.3:")) return null;
   const fields: string[] = [];
@@ -190,7 +194,8 @@ function rangeProductMatch(range: AdvisoryVersionRange, identity: AdvisoryIdenti
     return "exact";
   }
   if (range.cpeCriteria) {
-    if (identity.cpe && cpeCriteriaMatches(range.cpeCriteria, identity.cpe)) return "exact";
+    const cpe = identityCpe(identity);
+    if (cpe && cpeCriteriaMatches(range.cpeCriteria, cpe)) return "exact";
     const criteria = parseCpe(range.cpeCriteria);
     if (!criteria || lower(criteria.product) !== lower(identity.name)) return "none";
     if (criteria.vendor !== "*" && !isPackageIdentity(identity) &&
@@ -255,10 +260,11 @@ function assessSemVerRange(range: AdvisoryVersionRange, version: string): Versio
 }
 
 function assessRange(range: AdvisoryVersionRange, version: string | undefined, identity: AdvisoryIdentity): Omit<VersionRangeResult, "rangeIndex"> {
-  if (range.cpeCriteria && identity.cpe) {
+  const cpe = identityCpe(identity);
+  if (range.cpeCriteria && cpe) {
     const criteria = parseCpe(range.cpeCriteria);
-    const actual = parseCpe(identity.cpe);
-    if (!criteria || !actual || !cpeCriteriaMatches(range.cpeCriteria, identity.cpe)) {
+    const actual = parseCpe(cpe);
+    if (!criteria || !actual || !cpeCriteriaMatches(range.cpeCriteria, cpe)) {
       return { assessment: "outside-source-range", reason: "Concrete CPE does not match the source CPE criterion." };
     }
     if (criteria.versionWildcard) {
@@ -319,7 +325,7 @@ export function matchAdvisoryToIdentity(
   const identityDetails = {
     ...(isPackageIdentity(identity) ? { identityEcosystem: identity.ecosystem } : {}),
     ...(!isPackageIdentity(identity) && identity.vendor ? { identityVendor: identity.vendor } : {}),
-    ...(identity.cpe ? { identityCpe: identity.cpe } : {}),
+    ...(identityCpe(identity) ? { identityCpe: identityCpe(identity)! } : {}),
   };
   const limitations = [
     "Correlation is source-scoped; a non-match does not prove the software is safe.",
