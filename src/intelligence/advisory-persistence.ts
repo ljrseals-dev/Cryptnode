@@ -141,8 +141,7 @@ export async function correlatePersistedAdvisory(
   evidenceId: string,
   identity: PackageIdentity | SoftwareIdentity,
 ): Promise<PersistedAdvisoryCorrelation> {
-  const stored = await store.readEvidence(evidenceId);
-  if (!stored) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
+  await store.verify();
   const evidence = store.listEvidence().find(record => record.id === evidenceId);
   if (!evidence) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
   const metadata = evidence.advisoryMetadata;
