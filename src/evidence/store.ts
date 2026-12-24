@@ -142,12 +142,16 @@ function validateResolution(value: unknown): string[] {
   return errors;
 }
 
-async function ensureDirectory(path: string): Promise<void> {
-  await mkdir(path, { recursive: true, mode: 0o700 });
+async function assertDirectory(path: string): Promise<void> {
   const info = await lstat(path);
   if (info.isSymbolicLink() || !info.isDirectory()) {
     throw new Error(`STORE_UNSAFE_DIRECTORY: ${path}`);
   }
+}
+
+async function ensureDirectory(path: string): Promise<void> {
+  await mkdir(path, { recursive: true, mode: 0o700 });
+  await assertDirectory(path);
 }
 
 async function syncDirectory(path: string): Promise<void> {
@@ -290,6 +294,7 @@ export class EvidenceStore {
     await ensureDirectory(eventsPath);
     await ensureDirectory(join(root, "blobs"));
     await ensureDirectory(blobRoot);
+    await syncDirectory(root);
 
     const lockPath = join(root, ".writer.lock");
     const lockNonce = randomUUID();
@@ -363,6 +368,7 @@ export class EvidenceStore {
     await ensureDirectory(blobsPath);
     await ensureDirectory(shaRoot);
     await ensureDirectory(directory);
+    await syncDirectory(shaRoot);
     try {
       const existingInfo = await lstat(destination);
       if (existingInfo.isSymbolicLink() || !existingInfo.isFile()) throw new Error("STORE_BLOB_NOT_REGULAR_FILE");
@@ -445,9 +451,9 @@ export class EvidenceStore {
     const blobsPath = join(this.root, "blobs");
     const shaRoot = join(blobsPath, "sha256");
     const prefix = join(shaRoot, hash.slice(0, 2));
-    await ensureDirectory(blobsPath);
-    await ensureDirectory(shaRoot);
-    await ensureDirectory(prefix);
+    await assertDirectory(blobsPath);
+    await assertDirectory(shaRoot);
+    await assertDirectory(prefix);
     const path = this.blobPath(hash);
     const info = await lstat(path);
     if (info.isSymbolicLink() || !info.isFile()) throw new Error("STORE_BLOB_NOT_REGULAR_FILE");
