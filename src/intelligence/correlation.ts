@@ -27,6 +27,10 @@ export interface AdvisoryIdentityCorrelation {
   sourceConfidence: NormalizedAdvisory["sourceConfidence"];
   parserVersion: string;
   ingestionStatus: NormalizedAdvisory["ingestionStatus"];
+  sourceDocumentPath?: string;
+  responseContentType?: string;
+  responseEtag?: string;
+  responseLastModified?: string;
   identityName: string;
   identityEcosystem?: string;
   identityVendor?: string;
@@ -334,6 +338,10 @@ export function matchAdvisoryToIdentity(
     sourceConfidence: advisory.sourceConfidence,
     parserVersion: advisory.parserVersion,
     ingestionStatus: advisory.ingestionStatus,
+    ...(advisory.sourceDocumentPath ? { sourceDocumentPath: advisory.sourceDocumentPath } : {}),
+    ...(advisory.responseContentType ? { responseContentType: advisory.responseContentType } : {}),
+    ...(advisory.responseEtag ? { responseEtag: advisory.responseEtag } : {}),
+    ...(advisory.responseLastModified ? { responseLastModified: advisory.responseLastModified } : {}),
   };
   const identityDetails = {
     ...(isPackageIdentity(identity) ? { identityEcosystem: identity.ecosystem } : {}),

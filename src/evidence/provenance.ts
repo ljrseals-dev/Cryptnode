@@ -15,6 +15,10 @@ export interface AdvisoryEvidenceMetadata {
   parserVersion: string;
   ingestionStatus: AdvisoryIngestionStatus;
   licenseTermsNote: string;
+  sourceDocumentPath?: string;
+  responseContentType?: string;
+  responseEtag?: string;
+  responseLastModified?: string;
 }
 
 export interface EvidenceRecord {
@@ -120,6 +124,9 @@ export function validateEvidenceRecord(record: unknown): string[] {
       }
       if (!(["ingested", "partial", "rejected"] as readonly unknown[]).includes(metadata.ingestionStatus)) {
         errors.push("advisoryMetadata.ingestionStatus is invalid");
+      }
+      for (const field of ["sourceDocumentPath", "responseContentType", "responseEtag", "responseLastModified"] as const) {
+        if (metadata[field] !== undefined && !isNonEmptyString(metadata[field])) errors.push(`advisoryMetadata.${field} must be non-empty when supplied`);
       }
     }
   }

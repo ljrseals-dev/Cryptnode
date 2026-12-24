@@ -35,6 +35,10 @@ export async function persistAdvisoryIngestion(
     advisory.schemaVersion,
     advisory.parserVersion,
     advisory.licenseTermsNote,
+    advisory.sourceDocumentPath ?? "",
+    advisory.responseContentType ?? "",
+    advisory.responseEtag ?? "",
+    advisory.responseLastModified ?? "",
   ].join("\0");
   const evidenceId = `advisory:${sha256Hex(encoder.encode(evidenceKey))}`;
   const relatedCves = /^CVE-\d{4}-\d{4,}$/i.test(advisory.advisoryId)
@@ -71,6 +75,10 @@ export async function persistAdvisoryIngestion(
       parserVersion: advisory.parserVersion,
       ingestionStatus: advisory.ingestionStatus,
       licenseTermsNote: advisory.licenseTermsNote,
+      ...(advisory.sourceDocumentPath ? { sourceDocumentPath: advisory.sourceDocumentPath } : {}),
+      ...(advisory.responseContentType ? { responseContentType: advisory.responseContentType } : {}),
+      ...(advisory.responseEtag ? { responseEtag: advisory.responseEtag } : {}),
+      ...(advisory.responseLastModified ? { responseLastModified: advisory.responseLastModified } : {}),
     } satisfies AdvisoryEvidenceMetadata,
     ...(advisory.modifiedAt ? { documentRevision: advisory.modifiedAt } : {}),
   };
@@ -204,6 +212,10 @@ export async function correlatePersistedAdvisory(
     parserVersion: metadata.parserVersion as typeof ADVISORY_PARSER_VERSION,
     licenseTermsNote: metadata.licenseTermsNote,
     ingestionStatus: metadata.ingestionStatus,
+    ...(metadata.sourceDocumentPath ? { sourceDocumentPath: metadata.sourceDocumentPath } : {}),
+    ...(metadata.responseContentType ? { responseContentType: metadata.responseContentType } : {}),
+    ...(metadata.responseEtag ? { responseEtag: metadata.responseEtag } : {}),
+    ...(metadata.responseLastModified ? { responseLastModified: metadata.responseLastModified } : {}),
     limitations: evidence.limitations,
     ...(evidence.publishedAt ? { publishedAt: evidence.publishedAt } : {}),
     ...(evidence.documentRevision ? { modifiedAt: evidence.documentRevision } : {}),

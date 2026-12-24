@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import type { RetrievalMethod } from "../evidence/provenance.js";
 
-export const ADVISORY_SCHEMA_VERSION = "1.1.0" as const;
-export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.3" as const;
+export const ADVISORY_SCHEMA_VERSION = "1.2.0" as const;
+export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.4" as const;
 export const MAX_ADVISORY_RECORD_BYTES = 10 * 1024 * 1024;
 export const MAX_NVD_CONFIGURATION_DEPTH = 64;
 export const MAX_NVD_CONFIGURATION_NODES = 10_000;
@@ -50,6 +50,10 @@ export interface NormalizedAdvisory {
   dueDate?: string;
   retrievedAt: string;
   retrievalMethod: RetrievalMethod;
+  sourceDocumentPath?: string;
+  responseContentType?: string;
+  responseEtag?: string;
+  responseLastModified?: string;
   products: readonly string[];
   versionRanges: readonly AdvisoryVersionRange[];
   claims: readonly AdvisoryClaim[];
@@ -72,10 +76,18 @@ export interface AdvisoryIngestionContext {
   canonicalUrl: string;
   retrievedAt: string;
   retrievalMethod?: RetrievalMethod;
+  sourceDocumentPath?: string;
+  responseContentType?: string;
+  responseEtag?: string;
+  responseLastModified?: string;
   licenseTermsNote: string;
 }
 
 type JsonObject = Record<string, unknown>;
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 function object(value: unknown, path: string): JsonObject {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -116,10 +128,36 @@ function validateContext(context: AdvisoryIngestionContext): void {
     throw new Error("canonicalUrl must be HTTPS and must not contain credentials");
   }
   requireIso(context.retrievedAt, "retrievedAt");
+  if (context.sourceDocumentPath !== undefined && !/^(?:\$|[A-Za-z][A-Za-z0-9_]*(?:\[\d+\])?(?:\.[A-Za-z][A-Za-z0-9_]*(?:\[\d+\])?)*)$/.test(context.sourceDocumentPath)) {
+    throw new Error("sourceDocumentPath is invalid");
+  }
+  for (const field of ["responseContentType", "responseEtag", "responseLastModified"] as const) {
+    if (context[field] !== undefined && !context[field]!.trim()) throw new Error(`${field} must be non-empty when supplied`);
+  }
   if (context.retrievalMethod !== undefined && !["api", "bulk-download", "manual", "vendor-advisory", "public-disclosure", "unknown"].includes(context.retrievalMethod)) {
     throw new Error("retrievalMethod is invalid");
   }
   if (!context.licenseTermsNote.trim()) throw new Error("licenseTermsNote is required; use an explicit unknown note when unresolved");
+}
+
+function resolveSourceDocumentPath(document: unknown, path: string): unknown {
+  if (path === "$") return document;
+  let current: unknown = document;
+  for (const segment of path.split(".")) {
+    const match = /^([A-Za-z][A-Za-z0-9_]*)(?:\[(\d+)\])?$/.exec(segment);
+    if (!match || !isJsonObject(current) || !Object.prototype.hasOwnProperty.call(current, match[1]!)) {
+      throw new Error("sourceDocumentPath does not resolve within rawRecordBytes");
+    }
+    current = current[match[1]!];
+    if (match[2] !== undefined) {
+      const index = Number(match[2]);
+      if (!Array.isArray(current) || !Number.isSafeInteger(index) || index >= current.length) {
+        throw new Error("sourceDocumentPath array index is invalid");
+      }
+      current = current[index];
+    }
+  }
+  return current;
 }
 
 function build(
@@ -157,8 +195,11 @@ function build(
   } catch {
     throw new Error("rawRecordBytes must contain valid UTF-8 JSON");
   }
-  if (JSON.stringify(parsed) !== JSON.stringify(rawRecord)) {
-    throw new Error("rawRecord must be the parsed value of rawRecordBytes");
+  const selectedRecord = context.sourceDocumentPath
+    ? resolveSourceDocumentPath(parsed, context.sourceDocumentPath)
+    : parsed;
+  if (JSON.stringify(selectedRecord) !== JSON.stringify(rawRecord)) {
+    throw new Error("rawRecord must be the parsed value selected from rawRecordBytes at sourceDocumentPath");
   }
   const publishedAt = details.publishedAt;
   const modifiedAt = details.modifiedAt;
@@ -186,6 +227,10 @@ function build(
     publisher,
     retrievedAt: context.retrievedAt,
     retrievalMethod,
+    ...(context.sourceDocumentPath ? { sourceDocumentPath: context.sourceDocumentPath } : {}),
+    ...(context.responseContentType ? { responseContentType: context.responseContentType } : {}),
+    ...(context.responseEtag ? { responseEtag: context.responseEtag } : {}),
+    ...(context.responseLastModified ? { responseLastModified: context.responseLastModified } : {}),
     products,
     versionRanges,
     claims: details.claims ?? [],
