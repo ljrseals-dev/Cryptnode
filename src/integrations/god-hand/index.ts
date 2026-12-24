@@ -130,7 +130,7 @@ export async function runGodHandReplay(request: GodHandReplayRequest): Promise<G
   const maxOutputBytes = request.maxOutputBytes ?? 1024 * 1024;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600_000) throw new Error("timeoutMs must be between 1 and 600000");
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1024 || maxOutputBytes > 8 * 1024 * 1024) throw new Error("maxOutputBytes must be between 1024 and 8388608");
-  const python = request.pythonExecutable ?? "python3";
+  const python = request.pythonExecutable ?? process.env.PYTHON ?? "python3";
   const checkout = resolve(request.checkoutPath);
   const startedAt = new Date().toISOString();
   const tempHome = await mkdtemp(join(tmpdir(), "cryptnode-godhand-"));
