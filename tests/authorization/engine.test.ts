@@ -46,6 +46,23 @@ describe("AuthorizationEngine", () => {
     expect(audit.childProcessSpawned).toBe(false);
   });
 
+  it("omits absent optional scope fields from the effective scope", () => {
+    const req = baseRequest({
+      scope: { roots: ["/tmp/sandbox/project"], operations: ["static-scan"] },
+    });
+    const decision = engine.evaluate(req);
+    expect(decision.decision).toBe("ALLOW");
+    expect(decision.effectiveScope).toEqual({
+      roots: ["/tmp/sandbox/project"],
+      operations: ["static-scan"],
+    });
+    expect(decision.effectiveScope).not.toHaveProperty("networkDestinations");
+    expect(decision.effectiveScope).not.toHaveProperty("maxCpuMs");
+    expect(decision.effectiveScope).not.toHaveProperty("maxMemoryMb");
+    expect(decision.effectiveScope).not.toHaveProperty("maxOutputBytes");
+    expect(decision.effectiveScope).not.toHaveProperty("maxWallClockMs");
+  });
+
   it("denies missing principal", () => {
     const req = baseRequest({ principal: { id: "", kind: "human" } });
     const decision = engine.evaluate(req);

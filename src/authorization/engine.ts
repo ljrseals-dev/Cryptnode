@@ -129,13 +129,13 @@ export class AuthorizationEngine {
     const effectiveScope: AuthorizationScope = {
       roots: [...request.scope.roots],
       operations: [request.operation],
-      networkDestinations: request.scope.networkDestinations
-        ? [...request.scope.networkDestinations]
-        : undefined,
-      maxCpuMs: request.scope.maxCpuMs,
-      maxMemoryMb: request.scope.maxMemoryMb,
-      maxOutputBytes: request.scope.maxOutputBytes,
-      maxWallClockMs: request.scope.maxWallClockMs,
+      ...(request.scope.networkDestinations !== undefined
+        ? { networkDestinations: [...request.scope.networkDestinations] }
+        : {}),
+      ...(request.scope.maxCpuMs !== undefined ? { maxCpuMs: request.scope.maxCpuMs } : {}),
+      ...(request.scope.maxMemoryMb !== undefined ? { maxMemoryMb: request.scope.maxMemoryMb } : {}),
+      ...(request.scope.maxOutputBytes !== undefined ? { maxOutputBytes: request.scope.maxOutputBytes } : {}),
+      ...(request.scope.maxWallClockMs !== undefined ? { maxWallClockMs: request.scope.maxWallClockMs } : {}),
     };
 
     return {
