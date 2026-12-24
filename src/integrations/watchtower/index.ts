@@ -85,7 +85,7 @@ export function isPathWithinRoot(root: string, target: string): boolean {
 }
 
 async function validateTargetScope(targetPath: string, allowedRoots: string[], mode: WatchtowerMode): Promise<string> {
-  if (!Array.isArray(allowedRoots) || allowedRoots.length === 0 || allowedRoots.some(root => !root.trim())) {
+  if (!Array.isArray(allowedRoots) || allowedRoots.length === 0 || allowedRoots.some(root => typeof root !== "string" || !root.trim())) {
     throw new Error("At least one explicit allowedRoots entry is required");
   }
   const originalInfo = await lstat(targetPath);
