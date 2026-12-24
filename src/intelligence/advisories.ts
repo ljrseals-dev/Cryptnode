@@ -265,7 +265,7 @@ export function ingestNvdCve(
     });
 }
 
-/** OSV schema adapter; version events remain source assertions and are not range-interpreted. */
+/** OSV schema adapter; event boundaries are grouped but original range type and markers remain explicit. */
 export function ingestOsvVulnerability(
   rawRecord: unknown,
   rawRecordBytes: Uint8Array,

@@ -272,6 +272,9 @@ function assessSemVerRange(range: AdvisoryVersionRange, version: string): Versio
 function assessRange(range: AdvisoryVersionRange, version: string | undefined, identity: AdvisoryIdentity): Omit<VersionRangeResult, "rangeIndex"> {
   const cpe = identityCpe(identity);
   if (range.cpeCriteria && cpe) {
+    if (lower(range.status) !== "vulnerable") {
+      return { assessment: "unknown", reason: "CPE entry is not explicitly marked vulnerable by the source." };
+    }
     const criteria = parseCpe(range.cpeCriteria);
     const actual = parseCpe(cpe);
     if (!criteria || !actual || !cpeCriteriaMatches(range.cpeCriteria, cpe)) {
@@ -342,6 +345,7 @@ export function matchAdvisoryToIdentity(
     "Correlation is source-scoped; a non-match does not prove the software is safe.",
     "Only exact versions and explicitly declared SemVer 2.0 ranges are evaluated.",
     "CPE version bounds without an explicit comparable scheme remain unknown.",
+    "NVD configuration boolean logic is not evaluated; a positive CPE result refers only to the matched vulnerable CPE criterion.",
     "This function does not fetch data, authenticate publishers, or make remediation decisions.",
   ];
   if (productMatch === "none") {

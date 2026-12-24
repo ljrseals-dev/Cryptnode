@@ -121,6 +121,19 @@ describe("source-scoped advisory identity correlation", () => {
     expect(matchAdvisoryToIdentity(wildcardAdvisory, target).disposition).toBe("PRODUCT_MATCH_VERSION_UNKNOWN");
   });
 
+  it("does not treat NVD CPE entries not marked vulnerable as affected", () => {
+    const advisory = normalize({
+      cve: { id: "CVE-2026-12349", configurations: [{ nodes: [{ cpeMatch: [{
+        criteria: "cpe:2.3:a:acme:widget:1.2.3:*:*:*:*:*:*:*", vulnerable: false,
+      }] }] }] },
+    }, ingestNvdCve);
+    const target: SoftwareIdentity = {
+      schemaVersion: "1.0.0", name: "widget", vendor: "acme",
+      cpe: "cpe:2.3:a:acme:widget:1.2.3:*:*:*:*:*:*:*", version: "1.2.3",
+    };
+    expect(matchAdvisoryToIdentity(advisory, target).disposition).toBe("PRODUCT_MATCH_VERSION_UNKNOWN");
+  });
+
   it("does not correlate across package ecosystems", () => {
     const advisory = normalize({
       id: "OSV-FIXTURE-4",
