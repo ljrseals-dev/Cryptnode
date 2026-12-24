@@ -45,6 +45,56 @@ jobs:
           path: artifacts/
           retention-days: 14
 
+  software-inventory:
+    name: SPDX software inventory
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install from lockfile
+        run: npm ci --ignore-scripts
+      - name: Generate SPDX inventory
+        run: |
+          mkdir -p artifacts
+          npm sbom --sbom-format=spdx > artifacts/cryptnode.spdx.json
+      - name: Validate SPDX and record provenance
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p = 'artifacts/cryptnode.spdx.json';
+          const sbom = JSON.parse(fs.readFileSync(p, 'utf8'));
+          if (!sbom.spdxVersion || !sbom.spdxVersion.startsWith('SPDX-2.')) {
+            throw new Error('Missing or unsupported SPDX document version');
+          }
+          if (!Array.isArray(sbom.packages) || sbom.packages.length === 0) {
+            throw new Error('SPDX package inventory is empty or malformed');
+          }
+          console.log(JSON.stringify({
+            spdxVersion: sbom.spdxVersion,
+            packageCount: sbom.packages.length,
+            documentNamespace: sbom.documentNamespace ?? null
+          }, null, 2));
+          fs.writeFileSync('artifacts/sbom-summary.json', JSON.stringify({
+            spdxVersion: sbom.spdxVersion,
+            packageCount: sbom.packages.length,
+            documentNamespace: sbom.documentNamespace ?? null
+          }, null, 2) + '\n');
+          NODE
+          {
+            echo "node=$(node --version)"
+            echo "npm=$(npm --version)"
+            echo "lockfile_sha256=$(sha256sum package-lock.json | cut -d ' ' -f1)"
+            echo "sbom_sha256=$(sha256sum artifacts/cryptnode.spdx.json | cut -d ' ' -f1)"
+          } > artifacts/provenance.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cryptnode-spdx-inventory
+          path: artifacts/
+          retention-days: 30
+
   python-inference:
     runs-on: ubuntu-latest
     steps:
