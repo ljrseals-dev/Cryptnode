@@ -34,7 +34,8 @@ jobs:
       - name: Install pinned God Hand in isolated Python environment
         run: |
           python -m venv "$RUNNER_TEMP/godhand-venv"
-          "$RUNNER_TEMP/godhand-venv/bin/pip" install --no-deps "$RUNNER_TEMP/god-hand"
+          cp -a "$RUNNER_TEMP/god-hand" "$RUNNER_TEMP/god-hand-install-src"
+          "$RUNNER_TEMP/godhand-venv/bin/pip" install --no-deps "$RUNNER_TEMP/god-hand-install-src"
           "$RUNNER_TEMP/godhand-venv/bin/pip" install "PyYAML>=6.0"
       - name: Install Cryptnode dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
