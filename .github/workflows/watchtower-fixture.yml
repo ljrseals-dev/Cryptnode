@@ -1,0 +1,41 @@
+name: Watchtower Pinned Fixture Integration
+
+on:
+  pull_request:
+    paths:
+      - "src/integrations/watchtower/**"
+      - "tests/integrations/watchtower-fixture.mjs"
+      - ".github/workflows/watchtower-fixture.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Checkout pinned Watchtower source
+        env:
+          WATCHTOWER_PIN: "057289c1d75f5ed2cfd94124aecc8fcb98eee8b5"
+        run: |
+          git clone --no-checkout https://github.com/ljrseals-dev/watchtower-pattern.git "$RUNNER_TEMP/watchtower-pattern"
+          git -C "$RUNNER_TEMP/watchtower-pattern" checkout --detach "$WATCHTOWER_PIN"
+          test "$(git -C "$RUNNER_TEMP/watchtower-pattern" rev-parse HEAD)" = "$WATCHTOWER_PIN"
+          test -z "$(git -C "$RUNNER_TEMP/watchtower-pattern" status --porcelain)"
+      - name: Install Cryptnode dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build Cryptnode
+        run: npm run build
+      - name: Run real pinned Watchtower fixture scans
+        env:
+          WATCHTOWER_CHECKOUT: "$RUNNER_TEMP/watchtower-pattern"
+          PYTHON: python3
+        run: node tests/integrations/watchtower-fixture.mjs
