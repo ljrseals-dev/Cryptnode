@@ -16,6 +16,7 @@ export interface AdvisoryVersionRange {
   introduced?: string;
   fixed?: string;
   lastAffected?: string;
+  limit?: string;
   versionStartIncluding?: string;
   versionStartExcluding?: string;
   versionEndIncluding?: string;
@@ -38,6 +39,8 @@ export interface NormalizedAdvisory {
   publisher: string;
   publishedAt?: string;
   modifiedAt?: string;
+  sourceAddedAt?: string;
+  dueDate?: string;
   retrievedAt: string;
   products: readonly string[];
   versionRanges: readonly AdvisoryVersionRange[];
@@ -115,6 +118,8 @@ function build(
   details: {
     publishedAt?: string;
     modifiedAt?: string;
+    sourceAddedAt?: string;
+    dueDate?: string;
     products?: string[];
     versionRanges?: AdvisoryVersionRange[];
     claims?: AdvisoryClaim[];
@@ -138,6 +143,10 @@ function build(
   }
   const publishedAt = details.publishedAt;
   const modifiedAt = details.modifiedAt;
+  const sourceAddedAt = details.sourceAddedAt;
+  const dueDate = details.dueDate;
+  if (sourceAddedAt) requireIso(sourceAddedAt, "sourceAddedAt");
+  if (dueDate) requireIso(dueDate, "dueDate");
   if (publishedAt) requireIso(publishedAt, "publishedAt");
   if (modifiedAt) requireIso(modifiedAt, "modifiedAt");
   const versionRanges = details.versionRanges ?? [];
@@ -166,6 +175,8 @@ function build(
     limitations,
     ...(publishedAt ? { publishedAt } : {}),
     ...(modifiedAt ? { modifiedAt } : {}),
+    ...(sourceAddedAt ? { sourceAddedAt } : {}),
+    ...(dueDate ? { dueDate } : {}),
   };
   return { advisory, rawRecordBytes: new Uint8Array(rawRecordBytes) };
 }
@@ -264,7 +275,7 @@ export function ingestOsvVulnerability(
             ...(introduced ? { introduced } : {}),
             ...(fixed ? { fixed } : {}),
             ...(lastAffected ? { lastAffected } : {}),
-            ...(limit ? { status: `limit:${limit}` } : {}),
+            ...(limit ? { limit } : {}),
             ...(string(range.type) ? { status: string(range.type)! } : {}),
           });
         }
@@ -308,7 +319,8 @@ export function ingestCisaKevEntry(
   const limitations = dueDate ? [] : ["CISA KEV due date was absent or not a valid timestamp."];
   return build("cisa-kev", "cisa-kev-catalog", id, "Cybersecurity and Infrastructure Security Agency", "authoritative-source",
     rawRecord, rawRecordBytes, context, {
-      ...(dateAdded ? { publishedAt: dateAdded } : {}),
+      ...(dateAdded ? { sourceAddedAt: dateAdded } : {}),
+      ...(dueDate ? { dueDate } : {}),
       products: product ? [product] : [],
       claims,
       limitations,
