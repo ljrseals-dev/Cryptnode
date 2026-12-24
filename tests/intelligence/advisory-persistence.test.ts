@@ -20,7 +20,7 @@ function cisaIngestion(retrievalMethod: AdvisoryIngestionContext["retrievalMetho
   const context: AdvisoryIngestionContext = {
     canonicalUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
     retrievedAt: "2026-12-24T12:00:00.000Z",
-    retrievalMethod,
+    ...(retrievalMethod ? { retrievalMethod } : {}),
     licenseTermsNote: "Terms not independently reviewed by this fixture.",
   };
   return ingestCisaKevEntry(record, rawRecordBytes, context);
