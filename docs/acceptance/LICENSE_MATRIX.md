@@ -1,10 +1,10 @@
 # License Matrix
 
-**Status:** NOT RUN — candidate license texts and transitive dependencies have not been audited.
+**Status:** PARTIALLY INSPECTED — target LICENSE reviewed; candidate repositories remain NOT RUN.
 
-| Repository | Declared license | Decision | Required action |
+| Repository | License | Decision | Required action |
 |---|---|---|---|
-| ljrseals-dev/Cryptnode | MIT (GitHub metadata) | Target | Review tracked LICENSE text |
+| ljrseals-dev/Cryptnode | MIT; tracked LICENSE includes 2026 copyright and standard MIT grant | Target license confirmed | Preserve copyright and permission notice |
 | ljrseals-dev/DawChecker_Security | TODO | NOT RUN | Inspect LICENSE and notices |
 | ljrseals-dev/Shift-Left | TODO | NOT RUN | Inspect LICENSE and notices |
 | ljrseals-dev/apple-cider | TODO | NOT RUN | Inspect LICENSE and notices |
@@ -15,4 +15,4 @@
 | ljrseals-dev/bug-tracer | TODO | RESEARCH ONLY | No runtime import or vendoring |
 | ljrseals-dev/Offline-first-agent-pipeline | TODO | NOT RUN | Inspect LICENSE and notices |
 
-Do not infer license from a README badge or package metadata alone. Inspect actual license files and source headers. Record transitive licenses from an SBOM before promotion. Copyleft and non-commercial restrictions require review.
+Do not infer a license from a README badge or package metadata alone. Inspect actual license files and source headers. Record transitive licenses from an SBOM before promotion. Copyleft and non-commercial restrictions require review.
