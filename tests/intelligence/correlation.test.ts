@@ -83,7 +83,7 @@ describe("source-scoped advisory identity correlation", () => {
   it("matches exact CPE criteria and leaves wildcard CPE version ranges unknown", () => {
     const exactCriteria = "cpe:2.3:a:acme:widget:1.2.3:*:*:*:*:*:*:*";
     expect(cpeCriteriaMatches(exactCriteria, exactCriteria)).toBe(true);
-    const escapedCpe = "cpe:2.3:a:acme:widget\\\\:lite:1.2.3:*:*:*:*:*:*:*";
+    const escapedCpe = "cpe:2.3:a:acme:widget\\:lite:1.2.3:*:*:*:*:*:*:*";
     expect(cpeCriteriaMatches(escapedCpe, escapedCpe)).toBe(true);
     const exactAdvisory = normalize({
       cve: { id: "CVE-2026-12347", configurations: [{ nodes: [{ cpeMatch: [{ criteria: exactCriteria, vulnerable: true }] }] }] },
