@@ -281,15 +281,18 @@ export function ingestOsvVulnerability(
     const pkg = object(affected.package, "affected.package");
     const name = string(pkg.name);
     const ecosystem = string(pkg.ecosystem);
+    const packagePurl = string(pkg.purl);
     if (!name) continue;
-    products.push(ecosystem ? `${ecosystem}:${name}` : name);
+    const product = packagePurl ?? (ecosystem ? `${ecosystem}:${name}` : name);
+    products.push(product);
     for (const rawVersion of array(affected.versions)) {
       const exactVersion = string(rawVersion);
       if (exactVersion) {
         ranges.push({
-          product: ecosystem ? `${ecosystem}:${name}` : name,
+          product,
           packageName: name,
           ...(ecosystem ? { ecosystem } : {}),
+          ...(packagePurl ? { packagePurl } : {}),
           version: exactVersion,
           status: "source-listed-affected-version",
         });
@@ -300,7 +303,7 @@ export function ingestOsvVulnerability(
       const rangeType = string(range.type);
       let openIntroduced: string | undefined;
       const base = {
-        product: ecosystem ? `${ecosystem}:${name}` : name,
+        product,
         packageName: name,
         ...(ecosystem ? { ecosystem } : {}),
         ...(packagePurl ? { packagePurl } : {}),
