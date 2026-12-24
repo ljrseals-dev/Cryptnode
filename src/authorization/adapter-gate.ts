@@ -18,7 +18,7 @@ export interface AdapterAuthorizationBinding {
 }
 
 function normalized(values: readonly string[]): string[] {
-  return values.map(value => path.resolve(value)).sort();
+  return [...new Set(values.map(value => path.resolve(value)))].sort();
 }
 
 function sameSet(left: readonly string[], right: readonly string[]): boolean {

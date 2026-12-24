@@ -32,6 +32,14 @@ describe("adapter authorization gate", () => {
     expect(engine.getAuditLog()[0]?.childProcessSpawned).toBe(false);
   });
 
+  it("treats repeated canonical paths as one bound resource", () => {
+    const engine = new AuthorizationEngine();
+    const duplicateRequest = request({
+      requestedPaths: [...binding.requestedPaths, "/srv/lab/work"],
+    });
+    expect(enforceAdapterAuthorization(duplicateRequest, binding, engine).decision).toBe("ALLOW");
+  });
+
   it("denies and audits a path substitution", () => {
     const engine = new AuthorizationEngine();
     expect(() => enforceAdapterAuthorization(request(), {
