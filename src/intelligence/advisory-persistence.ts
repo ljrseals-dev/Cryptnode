@@ -28,6 +28,7 @@ export async function persistAdvisoryIngestion(
     advisory.retrievalMethod,
     advisory.canonicalUrl,
     advisory.publisher,
+    advisory.sourceConfidence,
     advisory.schemaVersion,
     advisory.parserVersion,
     advisory.licenseTermsNote,
@@ -50,6 +51,7 @@ export async function persistAdvisoryIngestion(
     relatedTechnologies: [...advisory.products],
     confidence: 0,
     limitations: [
+      `Source identifier: ${advisory.sourceIdentifier}; advisory ID: ${advisory.advisoryId}.`,
       ...advisory.limitations,
       `Source confidence category: ${advisory.sourceConfidence}; numeric evidence confidence is intentionally unassigned (0.0).`,
       `License terms note retained without legal interpretation: ${advisory.licenseTermsNote}`,
