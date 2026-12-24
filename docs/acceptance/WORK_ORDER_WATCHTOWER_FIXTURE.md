@@ -35,4 +35,4 @@ A separate harmless text file is scanned. Expected result: successful completion
 
 ## Verification record
 
-All checks are pending the GitHub Actions run for this branch. No local fixture scan is claimed.
+**Acceptance result:** PASS in GitHub Actions run `51487394913` on PR #12. The exact pinned Watchtower commit was verified; the positive fixture completed with `input_injection_pattern`, the harmless fixture completed with zero findings, and raw output/hash provenance was emitted. Cryptnode CI run `51487394996` also passed build, typecheck, and tests. No local fixture scan is claimed; execution was performed by the GitHub-hosted CI runner.
