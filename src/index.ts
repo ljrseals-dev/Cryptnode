@@ -1,4 +1,17 @@
-export * from "./evidence/provenance.js";
+// The domain-model VerificationState is the canonical root export.
+// Provenance's narrower record state remains available under an explicit alias.
+export {
+  verifyIntegrity,
+  sha256Hex,
+  validateEvidenceRecord,
+  INTEGRITY_IS_NOT_TRUTH,
+} from "./evidence/provenance.js";
+export type {
+  EvidenceRecord,
+  RetrievalMethod,
+  VerificationState as EvidenceVerificationState,
+} from "./evidence/provenance.js";
+
 export * from "./integrations/contracts/index.js";
 export * from "./intelligence/claims.js";
 export * from "./intelligence/models/index.js";
