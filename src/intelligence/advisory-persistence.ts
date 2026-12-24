@@ -35,6 +35,10 @@ export async function persistAdvisoryIngestion(
     advisory.schemaVersion,
     advisory.parserVersion,
     advisory.licenseTermsNote,
+    advisory.sourceDocumentPath ?? "",
+    advisory.responseContentType ?? "",
+    advisory.responseEtag ?? "",
+    advisory.responseLastModified ?? "",
   ].join("\0");
   const evidenceId = `advisory:${sha256Hex(encoder.encode(evidenceKey))}`;
   const relatedCves = /^CVE-\d{4}-\d{4,}$/i.test(advisory.advisoryId)
