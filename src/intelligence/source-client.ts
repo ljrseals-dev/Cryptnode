@@ -126,7 +126,7 @@ export class AdvisorySourceClient {
   private readonly now: () => Date;
   private readonly timeoutMs: number;
   private readonly maxResponseBytes: number;
-  private readonly nvdApiKey?: string;
+  private readonly nvdApiKey: string | undefined;
 
   constructor(options: AdvisorySourceClientOptions = {}) {
     this.fetcher = options.fetcher ?? fetch;
