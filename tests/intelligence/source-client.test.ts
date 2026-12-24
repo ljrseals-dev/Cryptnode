@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EvidenceStore } from "../../src/evidence/store.js";
+import { correlatePersistedAdvisory, persistAdvisoryIngestion } from "../../src/intelligence/advisory-persistence.js";
 import { AdvisorySourceClient } from "../../src/intelligence/source-client.js";
 
 const fixedNow = () => new Date("2026-12-24T12:00:00.000Z");
@@ -117,6 +122,34 @@ describe("bounded advisory source acquisition", () => {
     (clean.entries[0]!.record as Record<string, unknown>).product = "Tampered";
     expect(() => client.normalizeCisaKevEntry(clean, "CVE-2026-55553"))
       .toThrow("ADVISORY_CISA_KEV_SNAPSHOT_ENTRY_MISMATCH");
+  });
+
+  it("runs a mocked OSV acquisition through durable persistence and persisted correlation", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cryptnode-source-e2e-"));
+    try {
+      const record = {
+        id: "OSV-E2E-1",
+        affected: [{ package: { ecosystem: "npm", name: "widget" }, versions: ["1.0.0"] }],
+      };
+      const client = new AdvisorySourceClient({
+        now: fixedNow,
+        fetcher: async () => response(record, { etag: '"e2e-etag"' }),
+      });
+      const ingestion = await client.fetchOsvVulnerability("OSV-E2E-1");
+      const store = await EvidenceStore.open(root);
+      const persisted = await persistAdvisoryIngestion(store, ingestion);
+      const assessment = await correlatePersistedAdvisory(store, persisted.evidence.id, {
+        schemaVersion: "1.0.0", name: "widget", ecosystem: "npm", version: "1.0.0",
+      });
+      expect(assessment.correlation.disposition).toBe("SOURCE_ASSERTS_AFFECTED");
+      expect(assessment.correlation.sourceDocumentPath).toBe("$");
+      expect(assessment.correlation.responseEtag).toBe('"e2e-etag"');
+      expect(persisted.evidence.advisoryMetadata?.sourceIdentifier).toBe("osv-api-v1");
+      expect(await store.verify()).toMatchObject({ evidenceCount: 1, claimCount: 1 });
+      await store.close();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("rejects invalid identifiers before issuing a request", async () => {

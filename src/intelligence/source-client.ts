@@ -238,7 +238,7 @@ export class AdvisorySourceClient {
     const rawEntries = response.json.vulnerabilities;
     if (!Array.isArray(rawEntries)) throw new Error("ADVISORY_CISA_KEV_RESPONSE_INVALID");
     if (rawEntries.length > MAX_KEV_ENTRIES) throw new Error("ADVISORY_CISA_KEV_ENTRY_LIMIT");
-    if (typeof response.json.count === "number" && response.json.count !== rawEntries.length) {
+    if (response.json.count !== undefined && (typeof response.json.count !== "number" || response.json.count !== rawEntries.length)) {
       throw new Error("ADVISORY_CISA_KEV_COUNT_MISMATCH");
     }
     const seen = new Set<string>();
@@ -267,6 +267,10 @@ export class AdvisorySourceClient {
 
   normalizeCisaKevEntry(snapshot: CisaKevCatalogSnapshot, cveId: string): AdvisoryIngestionResult {
     if (!/^CVE-\\d{4}-\\d{4,}$/.test(cveId)) throw new Error("ADVISORY_CVE_ID_INVALID");
+    if (snapshot.canonicalUrl !== CISA_KEV_URL || snapshot.responseContentType !== "application/json" ||
+        snapshot.count !== snapshot.entries.length || !Number.isFinite(Date.parse(snapshot.retrievedAt))) {
+      throw new Error("ADVISORY_CISA_KEV_SNAPSHOT_METADATA_INVALID");
+    }
     if (sha256Hex(snapshot.rawRecordBytes) !== snapshot.rawRecordSha256) throw new Error("ADVISORY_CISA_KEV_SNAPSHOT_HASH_MISMATCH");
     const entry = snapshot.entries.find(candidate => candidate.cveId === cveId);
     if (!entry) throw new Error("ADVISORY_CISA_KEV_CVE_NOT_FOUND");
