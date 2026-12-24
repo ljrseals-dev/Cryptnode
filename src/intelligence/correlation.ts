@@ -166,7 +166,7 @@ function productLabelMatch(label: string, identity: AdvisoryIdentity): ProductMa
   const normalized = lower(label);
   const name = lower(identity.name);
   if (!normalized) return "unknown";
-  if (normalized === name) return "exact";
+  if (normalized === name) return "candidate";
   const separator = normalized.indexOf(":");
   if (separator < 0) return "none";
   const left = normalized.slice(0, separator);

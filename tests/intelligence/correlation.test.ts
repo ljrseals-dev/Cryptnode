@@ -29,6 +29,8 @@ describe("source-scoped advisory identity correlation", () => {
     expect(advisory.versionRanges[0]).toMatchObject({ introduced: "1.0.0", fixed: "2.0.0", rangeType: "SEMVER", versionType: "SEMVER" });
     const inside = matchAdvisoryToIdentity(advisory, packageIdentity({ version: "1.5.0" }));
     expect(inside.disposition).toBe("SOURCE_ASSERTS_AFFECTED");
+    expect(inside.sourceRecordSha256).toBe(advisory.rawRecordSha256);
+    expect(inside.sourceIdentifier).toBe("osv-api-v1");
     expect(inside.rangeResults[0]?.assessment).toBe("source-asserts-affected");
     expect(matchAdvisoryToIdentity(advisory, packageIdentity({ version: "2.0.0" })).disposition)
       .toBe("OUTSIDE_SOURCE_DECLARED_AFFECTED_RANGES");
@@ -81,6 +83,8 @@ describe("source-scoped advisory identity correlation", () => {
   it("matches exact CPE criteria and leaves wildcard CPE version ranges unknown", () => {
     const exactCriteria = "cpe:2.3:a:acme:widget:1.2.3:*:*:*:*:*:*:*";
     expect(cpeCriteriaMatches(exactCriteria, exactCriteria)).toBe(true);
+    const escapedCpe = "cpe:2.3:a:acme:widget\\\\:lite:1.2.3:*:*:*:*:*:*:*";
+    expect(cpeCriteriaMatches(escapedCpe, escapedCpe)).toBe(true);
     const exactAdvisory = normalize({
       cve: { id: "CVE-2026-12347", configurations: [{ nodes: [{ cpeMatch: [{ criteria: exactCriteria, vulnerable: true }] }] }] },
     }, ingestNvdCve);
