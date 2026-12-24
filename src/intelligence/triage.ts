@@ -63,6 +63,7 @@ export interface TriageFinding {
   sourceListedInCisaKev: boolean;
   kevEvidenceIds: readonly string[];
   ransomwareCampaignUse?: string;
+  ransomwareCampaignUseAssertions: readonly string[];
   sourceSeverity?: string;
   cvssVectors: readonly string[];
   reviewPriority: ReviewPriority;
@@ -192,11 +193,16 @@ function makeFinding(
   advisory: NormalizedAdvisory,
   evidenceId: string,
   correlation: AdvisoryIdentityCorrelation,
-  kevContext: { evidenceIds: readonly string[]; ransomwareCampaignUse?: string },
+  kevContext: { evidenceIds: readonly string[]; ransomwareCampaignUseValues: readonly string[] },
 ): TriageFinding {
   const sourceListedInCisaKev = kevContext.evidenceIds.length > 0;
   const kevEvidenceIds = [...new Set(kevContext.evidenceIds)];
-  const ransomwareCampaignUse = kevContext.ransomwareCampaignUse ?? advisory.claims.find(claim => claim.kind === "ransomware-campaign-use")?.value;
+  const ransomwareCampaignUseAssertions = [...new Set([
+    ...kevContext.ransomwareCampaignUseValues,
+    ...(advisory.claims.find(claim => claim.kind === "ransomware-campaign-use")?.value
+      ? [advisory.claims.find(claim => claim.kind === "ransomware-campaign-use")!.value] : []),
+  ])];
+  const ransomwareCampaignUse = ransomwareCampaignUseAssertions.length === 1 ? ransomwareCampaignUseAssertions[0] : undefined;
   const sourceSeverity = advisory.claims.find(claim => claim.kind === "severity")?.value;
   const cvssVectors = advisory.claims.filter(claim => claim.kind === "cvss-vector").map(claim => claim.value);
   const plan = recommendationFor(correlation.disposition, sourceListedInCisaKev);
@@ -239,6 +245,7 @@ function makeFinding(
     sourceListedInCisaKev,
     kevEvidenceIds,
     ...(ransomwareCampaignUse ? { ransomwareCampaignUse } : {}),
+    ransomwareCampaignUseAssertions,
     ...(sourceSeverity ? { sourceSeverity } : {}),
     cvssVectors,
     ...plan,
@@ -246,6 +253,8 @@ function makeFinding(
     limitations: [
       ...correlation.limitations,
       ...(snapshot.limitations ?? []),
+      ...(ransomwareCampaignUseAssertions.length > 1
+        ? ["CISA KEV snapshots disagree on ransomware campaign-use status; retain all assertions for human review."] : []),
       "Inventory completeness and collection method are caller-supplied and were not independently verified.",
       "Evidence freshness policy is not configured in this triage pass.",
       "Source identity and publisher authenticity are not independently verified.",
@@ -292,15 +301,17 @@ export class TriageEngine {
       ).advisory,
     }));
 
-    const kevByCve = new Map<string, { evidenceIds: string[]; ransomwareCampaignUse?: string }>();
+    const kevByCve = new Map<string, { evidenceIds: string[]; ransomwareCampaignUseValues: string[] }>();
     for (const persisted of reconstructed) {
       if (persisted.advisory.source !== "cisa-kev" ||
           !persisted.advisory.claims.some(claim => claim.kind === "exploited-vulnerability")) continue;
-      const current: { evidenceIds: string[]; ransomwareCampaignUse?: string } =
-        kevByCve.get(persisted.advisory.advisoryId) ?? { evidenceIds: [] };
+      const current: { evidenceIds: string[]; ransomwareCampaignUseValues: string[] } =
+        kevByCve.get(persisted.advisory.advisoryId) ?? { evidenceIds: [], ransomwareCampaignUseValues: [] };
       current.evidenceIds.push(persisted.evidence.id);
       const ransomwareUse = persisted.advisory.claims.find(claim => claim.kind === "ransomware-campaign-use")?.value;
-      if (ransomwareUse) current.ransomwareCampaignUse = ransomwareUse;
+      if (ransomwareUse && !current.ransomwareCampaignUseValues.includes(ransomwareUse)) {
+        current.ransomwareCampaignUseValues.push(ransomwareUse);
+      }
       kevByCve.set(persisted.advisory.advisoryId, current);
     }
 
@@ -315,7 +326,7 @@ export class TriageEngine {
         findings.push(makeFinding(
           snapshot, inventorySnapshotHash, entry, persisted.advisory,
           persisted.evidence.id, correlation,
-          kevByCve.get(persisted.advisory.advisoryId) ?? { evidenceIds: [] },
+          kevByCve.get(persisted.advisory.advisoryId) ?? { evidenceIds: [], ransomwareCampaignUseValues: [] },
         ));
       }
     }
