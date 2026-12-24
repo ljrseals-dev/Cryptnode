@@ -45,6 +45,12 @@ describe("decision gate", () => {
     expect(r.outcome).toBe("CONTRADICTED");
   });
 
+  it("does not treat unassessed evidence freshness as fresh", () => {
+    const r = evaluateDecision(base({ evidenceFreshnessUnknown: true }));
+    expect(r.outcome).toBe("INSUFFICIENT_EVIDENCE");
+    expect(r.reasons).toContain("Evidence freshness has not been evaluated by policy");
+  });
+
   it("returns INSUFFICIENT_EVIDENCE on hash failure", () => {
     const r = evaluateDecision(base({ hashVerificationFailed: true }));
     expect(r.outcome).toBe("INSUFFICIENT_EVIDENCE");
