@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 
 export const ADVISORY_SCHEMA_VERSION = "1.0.0" as const;
-export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.0" as const;
+export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.1" as const;
+export const MAX_ADVISORY_RECORD_BYTES = 10 * 1024 * 1024;
+export const MAX_NVD_CONFIGURATION_DEPTH = 64;
+export const MAX_NVD_CONFIGURATION_NODES = 10_000;
 
 export type AdvisorySource = "nvd" | "osv" | "cisa-kev" | "cve-record" | "vendor";
 export type SourceConfidence = "authoritative-source" | "vendor-source" | "community-curated" | "unknown";
@@ -138,7 +141,7 @@ function build(
   // Ensure the bytes and parsed object are not accidentally unrelated.
   let parsed: unknown;
   try {
-    parsed = JSON.parse(new TextDecoder().decode(rawRecordBytes));
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(rawRecordBytes));
   } catch {
     throw new Error("rawRecordBytes must contain valid UTF-8 JSON");
   }
@@ -198,8 +201,20 @@ export function ingestNvdCve(
   const descriptions = array(cve.descriptions);
   const products: string[] = [];
   const ranges: AdvisoryVersionRange[] = [];
-  const visit = (nodes: unknown[]): void => {
-    for (const rawNode of nodes) {
+  const pending: Array<{ nodes: unknown[]; depth: number }> = [
+    { nodes: array(cve.configurations), depth: 0 },
+  ];
+  let visitedNodes = 0;
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    if (current.depth > MAX_NVD_CONFIGURATION_DEPTH) {
+      throw new Error(`NVD configuration depth exceeds ${MAX_NVD_CONFIGURATION_DEPTH}`);
+    }
+    for (const rawNode of current.nodes) {
+      visitedNodes += 1;
+      if (visitedNodes > MAX_NVD_CONFIGURATION_NODES) {
+        throw new Error(`NVD configuration node count exceeds ${MAX_NVD_CONFIGURATION_NODES}`);
+      }
       const node = object(rawNode, "configuration node");
       for (const rawMatch of array(node.cpeMatch)) {
         const match = object(rawMatch, "cpeMatch");
@@ -208,7 +223,7 @@ export function ingestNvdCve(
         const parts = criteria.split(":");
         const product = parts.length >= 5 ? `${parts[3]}:${parts[4]}` : criteria;
         products.push(product);
-        const range: AdvisoryVersionRange = {
+        ranges.push({
           product,
           cpeCriteria: criteria,
           ...(string(match.versionStartIncluding) ? { versionStartIncluding: string(match.versionStartIncluding)! } : {}),
@@ -216,13 +231,12 @@ export function ingestNvdCve(
           ...(string(match.versionEndIncluding) ? { versionEndIncluding: string(match.versionEndIncluding)! } : {}),
           ...(string(match.versionEndExcluding) ? { versionEndExcluding: string(match.versionEndExcluding)! } : {}),
           ...(typeof match.vulnerable === "boolean" ? { status: match.vulnerable ? "vulnerable" : "not-marked-vulnerable" } : {}),
-        };
-        ranges.push(range);
+        });
       }
-      visit(array(node.nodes));
+      const children = array(node.nodes);
+      if (children.length > 0) pending.push({ nodes: children, depth: current.depth + 1 });
     }
-  };
-  visit(array(cve.configurations));
+  }
   const metrics = object(cve.metrics ?? {}, "metrics");
   const claims: AdvisoryClaim[] = [];
   for (const key of ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]) {
