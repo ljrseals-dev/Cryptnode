@@ -81,6 +81,9 @@ describe("provenance-preserving advisory ingestion", () => {
     const { bytes } = input(raw);
     const result = ingestCisaKevEntry(raw, bytes, context);
     expect(result.advisory.products).toEqual(["Acme:Widget"]);
+    expect(result.advisory.sourceAddedAt).toBe("2026-12-03");
+    expect(result.advisory.dueDate).toBe("2026-12-31");
+    expect(result.advisory.publishedAt).toBeUndefined();
     expect(result.advisory.versionRanges).toEqual([]);
     expect(result.advisory.claims).toContainEqual({
       kind: "exploit-status", value: "Unknown", sourcePath: "knownRansomwareCampaignUse",
