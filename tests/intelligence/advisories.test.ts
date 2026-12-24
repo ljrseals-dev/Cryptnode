@@ -6,6 +6,8 @@ import {
   ingestNvdCve,
   ingestOsvVulnerability,
   ingestVendorAdvisory,
+  MAX_ADVISORY_RECORD_BYTES,
+  MAX_NVD_CONFIGURATION_DEPTH,
   type AdvisoryIngestionContext,
 } from "../../src/intelligence/advisories.js";
 
