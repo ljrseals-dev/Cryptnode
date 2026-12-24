@@ -2,7 +2,7 @@
 export type ClaimKind = "cvss-vector" | "severity" | "affected-version" | "exploit-status" | "remediation" | "fixed-version";
 export interface IntelligenceClaim<T = unknown> {
   id: string; subjectId: string; kind: ClaimKind; value: T;
-  sourceEvidenceId: string; sourceName: string; observedAt: string;
+  sourceEvidenceId: string; sourceName: string; sourcePath?: string; observedAt: string;
   verification: "unverified" | "source-reported" | "independently-verified" | "disputed";
 }
 

@@ -14,6 +14,7 @@ import {
 const context: AdvisoryIngestionContext = {
   canonicalUrl: "https://example.org/advisory/fixture",
   retrievedAt: "2026-12-24T12:00:00.000Z",
+  retrievalMethod: "manual",
   licenseTermsNote: "Fixture only; source terms not asserted.",
 };
 
