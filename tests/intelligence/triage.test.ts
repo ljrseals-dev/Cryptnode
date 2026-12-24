@@ -30,20 +30,20 @@ function cveIngestion() {
   });
 }
 
-function kevIngestion() {
+function kevIngestion(campaignUse = "Known", retrievedAt = "2026-12-24T12:01:00.000Z") {
   const record = {
     cveID: "CVE-2026-77777",
     vendorProject: "Acme",
     product: "Widget",
     dateAdded: "2026-12-20",
-    knownRansomwareCampaignUse: "Known",
+    knownRansomwareCampaignUse: campaignUse,
     requiredAction: "Apply vendor updates.",
     dueDate: "2027-01-20",
   };
   const bytes = new TextEncoder().encode(JSON.stringify(record));
   return ingestCisaKevEntry(record, bytes, {
     canonicalUrl: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
-    retrievedAt: "2026-12-24T12:01:00.000Z",
+    retrievedAt,
     retrievalMethod: "manual",
     licenseTermsNote: "CISA KEV terms not independently reviewed.",
   });
@@ -126,6 +126,37 @@ describe("evidence-first inventory triage", () => {
       expect(report.limitations.some(item => item.includes("No remediation"))).toBe(true);
       expect(report.inventorySnapshotHash).toMatch(/^[a-f0-9]{64}$/);
       expect(report.storeVerification).toMatchObject({ evidenceCount: 2 });
+      await store.close();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves conflicting ransomware-campaign-use assertions across KEV snapshots", async () => {
+    const root = await mkdtemp(join(tmpdir(), "cryptnode-triage-kev-conflict-"));
+    try {
+      const store = await EvidenceStore.open(root);
+      const cve = await persistAdvisoryIngestion(store, cveIngestion());
+      const kevKnown = await persistAdvisoryIngestion(store, kevIngestion("Known", "2026-12-24T12:01:00.000Z"));
+      await persistAdvisoryIngestion(store, kevIngestion("Unknown", "2026-12-24T12:02:00.000Z"));
+      const report = await new TriageEngine(store).assessInventory({
+        snapshotId: "inventory-kev-conflict",
+        capturedAt: "2026-12-24T12:05:00.000Z",
+        source: "manual",
+        entries: [{
+          entryId: "widget-entry",
+          assetId: "asset-01",
+          observedAt: "2026-12-24T12:00:00.000Z",
+          identity: { schemaVersion: "1.0.0", name: "Widget", vendor: "Acme", version: "1.5.0" },
+        }],
+      });
+      const cveFinding = report.findings.find(finding => finding.sourceEvidenceId === cve.evidence.id);
+      expect(cveFinding?.sourceListedInCisaKev).toBe(true);
+      expect(cveFinding?.kevEvidenceIds).toHaveLength(2);
+      expect(cveFinding?.ransomwareCampaignUse).toBeUndefined();
+      expect(cveFinding?.ransomwareCampaignUseAssertions).toEqual(["Known", "Unknown"]);
+      expect(cveFinding?.limitations.some(item => item.includes("disagree"))).toBe(true);
+      expect(cveFinding?.decision.sourceEvidenceIds).toContain(kevKnown.evidence.id);
       await store.close();
     } finally {
       await rm(root, { recursive: true, force: true });
