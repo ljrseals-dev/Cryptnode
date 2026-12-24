@@ -52,7 +52,13 @@ describe("adapter authorization gate", () => {
 
   it("denies missing approval evidence and unbounded policy", () => {
     const engine = new AuthorizationEngine();
-    expect(() => enforceAdapterAuthorization(request({ approvalEvidenceId: undefined }), binding, engine)).toThrow(/AUTHORIZATION_DENIED/);
+    const missingApproval = request();
+    delete missingApproval.approvalEvidenceId;
+    expect(() => enforceAdapterAuthorization(missingApproval, binding, engine)).toThrow(/AUTHORIZATION_DENIED/);
     expect(engine.getAuditLog()[0]?.decision.decision).toBe("DENY");
+
+    const noExpiry = request({ policy: { id: "test-policy", version: "1" } });
+    expect(() => enforceAdapterAuthorization(noExpiry, binding, engine)).toThrow(/AUTHORIZATION_DENIED/);
+    expect(engine.getAuditLog()[1]?.decision.decision).toBe("DENY");
   });
 });
