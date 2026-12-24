@@ -45,7 +45,7 @@ describe("provenance-preserving advisory ingestion", () => {
       product: "acme:widget", versionStartIncluding: "1.0", versionEndExcluding: "2.0",
     });
     expect(result.advisory.claims).toContainEqual({
-      kind: "cvss-vector", value: "CVSS:3.1/AV:N/AC:L", sourcePath: "cve.metrics.cvssMetricV31",
+      kind: "cvss-vector", value: "CVSS:3.1/AV:N/AC:L", sourcePath: "cve.metrics.cvssMetricV31.cvssData.vectorString",
     });
     expect(result.advisory.rawRecordSha256).toBe(createHash("sha256").update(bytes).digest("hex"));
   });
