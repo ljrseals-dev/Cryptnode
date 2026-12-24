@@ -337,16 +337,16 @@ export function matchAdvisoryToIdentity(
   }
   if (productMatch === "unknown") {
     return {
-      advisoryId: advisory.advisoryId, source: advisory.source,
-      identityName: identity.name,
+      advisoryId: advisory.advisoryId, source: advisory.source, ...provenance,
+      identityName: identity.name, ...identityDetails,
       ...(identity.version ? { identityVersion: identity.version } : {}),
       productMatch, disposition: "INSUFFICIENT_EVIDENCE", rangeResults: [], limitations,
     };
   }
   if (productMatch === "candidate") {
     return {
-      advisoryId: advisory.advisoryId, source: advisory.source,
-      identityName: identity.name,
+      advisoryId: advisory.advisoryId, source: advisory.source, ...provenance,
+      identityName: identity.name, ...identityDetails,
       ...(identity.version ? { identityVersion: identity.version } : {}),
       productMatch, disposition: "PRODUCT_MATCH_VERSION_UNKNOWN", rangeResults: [],
       limitations: [...limitations, "Vendor/product identity was only a candidate match; exact vendor or CPE identity is required before version assessment."],
@@ -359,8 +359,8 @@ export function matchAdvisoryToIdentity(
   });
   if (rangeResults.length === 0) {
     return {
-      advisoryId: advisory.advisoryId, source: advisory.source,
-      identityName: identity.name,
+      advisoryId: advisory.advisoryId, source: advisory.source, ...provenance,
+      identityName: identity.name, ...identityDetails,
       ...(identity.version ? { identityVersion: identity.version } : {}),
       productMatch, disposition: "PRODUCT_MATCH_VERSION_UNKNOWN", rangeResults, limitations,
     };
@@ -376,8 +376,8 @@ export function matchAdvisoryToIdentity(
     allOutside && !unknown ? "OUTSIDE_SOURCE_DECLARED_AFFECTED_RANGES" :
     "PRODUCT_MATCH_VERSION_UNKNOWN";
   return {
-    advisoryId: advisory.advisoryId, source: advisory.source,
-    identityName: identity.name,
+    advisoryId: advisory.advisoryId, source: advisory.source, ...provenance,
+    identityName: identity.name, ...identityDetails,
     ...(identity.version ? { identityVersion: identity.version } : {}),
     productMatch, disposition, rangeResults, limitations,
   };
