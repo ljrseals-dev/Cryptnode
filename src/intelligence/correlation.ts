@@ -43,6 +43,7 @@ interface ParsedCpe {
   vendor: string;
   product: string;
   version: string;
+  versionWildcard: boolean;
   fields: readonly string[];
 }
 
@@ -61,7 +62,7 @@ function splitCpeFields(value: string): string[] | null {
   let escaped = false;
   for (const character of value) {
     if (escaped) {
-      current += character;
+      current += `\\\\${character}`;
       escaped = false;
     } else if (character === "\\") {
       escaped = true;
@@ -77,14 +78,19 @@ function splitCpeFields(value: string): string[] | null {
   return fields.length === 13 ? fields : null;
 }
 
+function decodeCpeField(value: string): string {
+  return value.replace(/\\\\(.)/g, "$1");
+}
+
 function parseCpe(value: string): ParsedCpe | null {
   const fields = splitCpeFields(value);
   if (!fields) return null;
   return {
-    part: fields[2]!,
-    vendor: fields[3]!,
-    product: fields[4]!,
-    version: fields[5]!,
+    part: decodeCpeField(fields[2]!),
+    vendor: decodeCpeField(fields[3]!),
+    product: decodeCpeField(fields[4]!),
+    version: decodeCpeField(fields[5]!),
+    versionWildcard: fields[5] === "*",
     fields,
   };
 }
@@ -95,7 +101,7 @@ export function cpeCriteriaMatches(criteria: string, identityCpe: string): boole
   const actual = parseCpe(identityCpe);
   if (!expected || !actual) return false;
   return expected.fields.every((field, index) =>
-    field === "*" || lower(field) === lower(actual.fields[index]));
+    field === "*" || lower(decodeCpeField(field)) === lower(decodeCpeField(actual.fields[index]!)));
 }
 
 function parseSemVer(value: string, allowZeroSentinel = false): ParsedSemVer | null {
@@ -246,7 +252,7 @@ function assessRange(range: AdvisoryVersionRange, version: string | undefined, i
     if (!criteria || !actual || !cpeCriteriaMatches(range.cpeCriteria, identity.cpe)) {
       return { assessment: "outside-source-range", reason: "Concrete CPE does not match the source CPE criterion." };
     }
-    if (criteria.version === "*") {
+    if (criteria.versionWildcard) {
       return { assessment: "unknown", reason: "CPE matched, but source version bounds are not comparable without an explicit version type." };
     }
     if (version && lower(version) !== lower(actual.version)) {
