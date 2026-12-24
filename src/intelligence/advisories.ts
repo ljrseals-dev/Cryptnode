@@ -85,6 +85,10 @@ export interface AdvisoryIngestionContext {
 
 type JsonObject = Record<string, unknown>;
 
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function object(value: unknown, path: string): JsonObject {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(`${path} must be an object`);
@@ -141,7 +145,7 @@ function resolveSourceDocumentPath(document: unknown, path: string): unknown {
   let current: unknown = document;
   for (const segment of path.split(".")) {
     const match = /^([A-Za-z][A-Za-z0-9_]*)(?:\[(\d+)\])?$/.exec(segment);
-    if (!match || !isRecord(current) || !Object.prototype.hasOwnProperty.call(current, match[1]!)) {
+    if (!match || !isJsonObject(current) || !Object.prototype.hasOwnProperty.call(current, match[1]!)) {
       throw new Error("sourceDocumentPath does not resolve within rawRecordBytes");
     }
     current = current[match[1]!];
