@@ -148,6 +148,8 @@ export async function runGodHandReplay(request: GodHandReplayRequest): Promise<G
     const replayFile = await checkAllowedPath(request.replayFile, request.allowedRoots, "file");
     const outputParent = await checkAllowedPath(resolve(forensicsPath, ".."), request.allowedRoots, "directory");
     forensicsPath = join(outputParent, forensicsPath.split(/[\\/]/).pop() || "forensics.jsonl");
+    try { await lstat(forensicsPath); throw new Error("forensicsPath must be a new file for each replay"); }
+    catch (error) { if (error instanceof Error && error.message.includes("must be a new file")) throw error; if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     const rev = await execute("git", ["rev-parse", "HEAD"], checkout, env, 10_000, 16_384);
     const dirty = rev.code === 0 ? await execute("git", ["status", "--porcelain"], checkout, env, 10_000, 16_384) : null;
     if (rev.status !== "completed" || rev.code !== 0 || rev.stdout.trim() !== GOD_HAND_PIN ||
