@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import { resolve, join, relative, sep, isAbsolute } from "node:path";
 
 export const WATCHTOWER_REPOSITORY = "ljrseals-dev/watchtower-pattern";
 export const WATCHTOWER_PIN = "057289c1d75f5ed2cfd94124aecc8fcb98eee8b5";
@@ -15,6 +15,7 @@ export type WatchtowerMode =
 export interface WatchtowerScanRequest {
   checkoutPath: string;
   targetPath: string;
+  allowedRoots: string[];
   mode: WatchtowerMode;
   pythonExecutable?: string;
   timeoutMs?: number;
@@ -69,8 +70,66 @@ const LIMITATIONS = [
   "Scores and tiers are preserved as producer claims and are not Cryptnode-verified severity.",
   "The input descriptor hash identifies the requested mode and path; it is not a digest of the target bytes.",
   "The adapter does not itself enforce OS-level network isolation, filesystem sandboxing, or CPU/memory quotas.",
+  "Filesystem scope preflight rejects symlinks and bounds traversal, but cannot eliminate races with a concurrently modified target; use an immutable snapshot or OS sandbox.",
   "The Watchtower checkout must be an exact, clean checkout of the pinned commit."
 ] as const;
+
+
+const MAX_SCOPE_FILES = 10_000;
+const MAX_SCOPE_BYTES = 512 * 1024 * 1024;
+const MAX_SCOPE_DEPTH = 32;
+
+export function isPathWithinRoot(root: string, target: string): boolean {
+  const rel = relative(resolve(root), resolve(target));
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+async function validateTargetScope(targetPath: string, allowedRoots: string[], mode: WatchtowerMode): Promise<string> {
+  if (!Array.isArray(allowedRoots) || allowedRoots.length === 0 || allowedRoots.some(root => typeof root !== "string" || !root.trim())) {
+    throw new Error("At least one explicit allowedRoots entry is required");
+  }
+  const originalInfo = await lstat(targetPath);
+  if (originalInfo.isSymbolicLink()) throw new Error("Symbolic-link targets are not accepted");
+  const target = await realpath(targetPath);
+  const canonicalRoots = await Promise.all(allowedRoots.map(async root => {
+    const canonical = await realpath(root);
+    const info = await lstat(canonical);
+    if (!info.isDirectory()) throw new Error("Every allowed root must resolve to a directory");
+    return canonical;
+  }));
+  if (!canonicalRoots.some(root => isPathWithinRoot(root, target))) {
+    throw new Error("Target is outside the explicitly authorized roots");
+  }
+
+  const info = await lstat(target);
+  if (mode === "music-tree" || mode === "clap-tree") {
+    if (!info.isDirectory()) throw new Error(`${mode} requires a directory target`);
+  } else if (["input", "auth-log", "mcp-log", "audio-call-log"].includes(mode)) {
+    if (!info.isFile()) throw new Error(`${mode} requires a regular file target`);
+  } else if (!info.isFile() && !info.isDirectory()) {
+    throw new Error("Target must be a regular file or directory");
+  }
+
+  let fileCount = 0;
+  let totalBytes = 0;
+  const visit = async (path: string, depth: number): Promise<void> => {
+    if (depth > MAX_SCOPE_DEPTH) throw new Error("Target exceeds maximum directory depth");
+    const item = await lstat(path);
+    if (item.isSymbolicLink()) throw new Error("Symbolic links inside scan scope are not accepted");
+    if (item.isFile()) {
+      fileCount += 1;
+      totalBytes += item.size;
+      if (fileCount > MAX_SCOPE_FILES) throw new Error("Target exceeds maximum file count");
+      if (totalBytes > MAX_SCOPE_BYTES) throw new Error("Target exceeds maximum aggregate byte budget");
+      return;
+    }
+    if (!item.isDirectory()) throw new Error("Special filesystem objects are not accepted in scan scope");
+    const children = await readdir(path);
+    for (const child of children) await visit(join(path, child), depth + 1);
+  };
+  await visit(target, 0);
+  return target;
+}
 
 export function buildWatchtowerArgs(mode: WatchtowerMode, targetPath: string, databasePath: string): string[] {
   if (!targetPath.trim()) throw new Error("targetPath is required");
