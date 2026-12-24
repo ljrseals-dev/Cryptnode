@@ -4,57 +4,59 @@
 **Pinned commit:** `057289c1d75f5ed2cfd94124aecc8fcb98eee8b5`  
 **Observed version:** `1.0.3`  
 **License:** MIT; preserve upstream attribution and license notices  
-**Integration:** `src/integrations/watchtower`  
-**Authority:** Advisory-only
+**Cryptnode integration:** `src/integrations/watchtower`  
+**Decision:** ACCEPTED FOR ADVISORY-ONLY INTEGRATION; deployment sandbox remains a mandatory external control.
 
-## Structured evidence ingestion
+## Delivered
 
-The adapter invokes the upstream CLI using the documented argument order, supplies a per-run SQLite database path before the `scan` subcommand, and exports the resulting `findings` rows from that temporary database. It validates the JSON payload and maps producer fields into typed Cryptnode observations while preserving each signal's raw producer data.
+- Pinned, clean-checkout-verified invocation of the upstream CLI.
+- Eight supported scan modes: `files`, `input`, `auth-log`, `mcp-log`, `music-tree`, `clap-tree`, `audio-tree`, and `audio-call-log`.
+- Structured SQLite finding export and strict producer-schema validation.
+- Preservation of raw CLI output, raw-output SHA-256, producer identity, timestamps, execution ID, and typed producer findings.
+- Explicit allowed-root authorization, canonical path checks, symlink/special-file rejection, and preflight budgets (10,000 files, 512 MiB, 32 directory levels).
+- `shell: false`, temporary HOME/TMP, bounded timeout and output capture.
+- Advisory-only result type. No blocking, deletion, quarantine, remediation, policy authorization, or third-party contact.
+- Positive and negative integration fixtures against the real pinned upstream checkout.
 
-The original CLI stdout is retained as a separate source artifact. The normalized `findings` collection is not a Cryptnode-verified severity assessment: producer scores, tiers, guidance, and signal weights remain attributed to Watchtower. Empty findings are a valid completed scan only when the CLI and database export both complete successfully.
+## Verification evidence
 
-## Usage
+| Gate | Result | Evidence |
+|---|---|---|
+| Cryptnode build/typecheck/tests for fixture PR | PASS | CI run [51487394996](https://github.com/ljrseals-dev/Cryptnode/actions/runs/51487394996) |
+| Pinned Watchtower positive/negative fixture execution | PASS | [Fixture run 51487394913](https://github.com/ljrseals-dev/Cryptnode/actions/runs/51487394913) |
+| Exact upstream revision and clean checkout | PASS | Enforced by fixture workflow |
+| Positive fixture | PASS | Detected expected `input_injection_pattern` advisory |
+| Negative fixture | PASS | Harmless text returned zero findings |
+| Local build/test in this authoring session | NOT RUN | GitHub Actions is the execution evidence |
 
-```ts
-import { runWatchtowerScan } from "@ljrseals-dev/cryptnode/watchtower";
+The positive and negative fixtures are synthetic local data. They do not constitute a penetration test, a full scanner validation, or proof that an arbitrary target is safe.
 
-const result = await runWatchtowerScan({
-  checkoutPath: "/opt/watchtower-pattern",
-  targetPath: "/srv/approved-scope/mcp-events.jsonl",
-  allowedRoots: ["/srv/approved-scope"],
-  mode: "mcp-log",
-  timeoutMs: 60_000,
-  maxOutputBytes: 2 * 1024 * 1024
-});
+## Required deployment controls — not supplied by this adapter
 
-if (result.status === "completed") {
-  for (const finding of result.findings) {
-    // Store as advisory evidence with producer identity and raw source retained.
-  }
-}
-```
+The adapter is not an OS sandbox. Before scanning untrusted or production data, deployment MUST enforce:
 
-Supported modes: `files`, `input`, `auth-log`, `mcp-log`, `music-tree`, `clap-tree`, `audio-tree`, and `audio-call-log`.
+1. A disposable, unprivileged worker/container or equivalent OS sandbox.
+2. Read-only target mounts and a separate writable scratch directory for the temporary SQLite database.
+3. Network isolation (deny egress by default); no credentials, host sockets, SSH agents, or cloud metadata access.
+4. CPU, memory, process-count, file-size, disk, and wall-clock quotas.
+5. Immutable input snapshots to reduce time-of-check/time-of-use races.
+6. Restricted output retention and access control for logs and findings.
 
-## Trust and execution boundary
+Until these deployment controls are implemented and independently tested, use Watchtower only on synthetic fixtures or explicitly approved, non-sensitive local data in a separately isolated environment. Do not describe the adapter itself as sandboxed or production-ready.
 
-- Every result contains `advisoryOnly: true`, producer identity, pinned commit, execution ID, timestamps, input descriptor hash, raw stdout hash, and typed producer findings.
-- The input descriptor hash covers the mode and canonical path. It is not a hash of the target file or directory contents.
-- Callers must supply one or more explicit `allowedRoots`; missing roots fail closed.
-- The adapter canonicalizes the target and roots, rejects targets outside the roots, rejects symlinks and special filesystem objects in the scan tree, and enforces a 10,000-file, 512 MiB, and 32-level preflight budget.
-- A preflight cannot eliminate time-of-check/time-of-use races if another process changes the target concurrently. Use immutable snapshots or an OS-enforced read-only sandbox.
-- A successful process means only that the CLI and findings export completed successfully. It does not mean the target is safe or clean.
-- Timeout, output cap, nonzero exit, missing Python, malformed database output, or pin/working-tree mismatch must remain an error/unknown result. Never map them to CLEAN.
-- Scores, tiers, guidance, and signal weights are producer claims, not Cryptnode-verified severity or proof of compromise.
-- Watchtower remains a separate Python process; no Python modules are imported into Cryptnode's Node.js runtime.
-- The adapter does not itself enforce OS-level network isolation, filesystem sandboxing, CPU/memory quotas, or immutable evidence storage. Deploy it inside an externally enforced offline, least-privilege sandbox before processing untrusted inputs.
-- Use only explicitly authorized local paths. Do not pass secrets, credentials, cookies, or unrestricted user-home directories by default.
-- No automated blocking, deletion, quarantine, remediation, reporting, or third-party contact is exposed.
+## Evidence semantics
 
-## Upstream behavior
+- Watchtower scores, tiers, guidance, and signal weights remain **producer claims**.
+- A finding is not proof of compromise; no finding is not proof of safety.
+- SHA-256 identifies bytes; it does not prove the truth of a claim.
+- The input descriptor hash covers scan mode and canonical path, not the scanned file contents.
+- Timeout, output-limit, process error, malformed output, pin mismatch, or scope rejection must remain error/unknown states, never CLEAN.
+- Watchtower source remains unchanged at the pinned upstream revision.
 
-Watchtower is used as supplied at the pinned commit. This integration does not modify the upstream repository.
+## Rollback
 
-## Verification status
+Disable calls to `runWatchtowerScan` and remove the separately provisioned pinned checkout. Cryptnode's core evidence and intelligence modules do not require Watchtower. Do not delete retained evidence as part of rollback.
 
-Milestone 2 adds structured SQLite-backed finding ingestion. Milestone 3 adds explicit authorized-root scope checks, symlink rejection, and traversal budgets. Build, typecheck, tests, and benign-fixture execution remain pending CI and runtime validation.
+## Final status
+
+The **Cryptnode-side advisory integration and CI fixture acceptance are complete**. The external OS sandbox, immutable evidence storage, and production deployment validation are **NOT IMPLEMENTED / NOT RUN** and remain explicit release blockers for any production use.
