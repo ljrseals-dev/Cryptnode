@@ -2,6 +2,20 @@ import { createHash } from "node:crypto";
 
 export type VerificationState = "unverified" | "source-reported" | "independently-verified" | "disputed" | "insufficient-evidence";
 export type RetrievalMethod = "api" | "bulk-download" | "manual" | "vendor-advisory" | "public-disclosure" | "unknown";
+export type AdvisorySourceKind = "nvd" | "osv" | "cisa-kev" | "cve-record" | "vendor";
+export type AdvisorySourceConfidence = "authoritative-source" | "vendor-source" | "community-curated" | "unknown";
+export type AdvisoryIngestionStatus = "ingested" | "partial" | "rejected";
+
+export interface AdvisoryEvidenceMetadata {
+  source: AdvisorySourceKind;
+  sourceIdentifier: string;
+  advisoryId: string;
+  sourceConfidence: AdvisorySourceConfidence;
+  schemaVersion: string;
+  parserVersion: string;
+  ingestionStatus: AdvisoryIngestionStatus;
+  licenseTermsNote: string;
+}
 
 export interface EvidenceRecord {
   id: string; sourceUrl: string; sourceOrganization: string; acquiredAt: string;
@@ -9,7 +23,7 @@ export interface EvidenceRecord {
   licenseStatus: "public" | "restricted" | "unknown" | "internal";
   retrievalMethod: RetrievalMethod; verificationState: VerificationState;
   relatedCves: string[]; relatedCwes: string[]; relatedTechnologies: string[];
-  confidence: number; limitations: string[]; aiModelVersion?: string; aiSeed?: string;
+  confidence: number; limitations: string[]; advisoryMetadata?: AdvisoryEvidenceMetadata; aiModelVersion?: string; aiSeed?: string;
 }
 
 const LICENSE_STATUSES = ["public", "restricted", "unknown", "internal"] as const;
@@ -88,6 +102,26 @@ export function validateEvidenceRecord(record: unknown): string[] {
   }
   if (!(VERIFICATION_STATES as readonly unknown[]).includes(record.verificationState)) {
     errors.push("verificationState is invalid");
+  }
+
+  if (record.advisoryMetadata !== undefined) {
+    const metadata = record.advisoryMetadata;
+    if (!isObject(metadata)) {
+      errors.push("advisoryMetadata must be an object");
+    } else {
+      for (const field of ["sourceIdentifier", "advisoryId", "sourceConfidence", "schemaVersion", "parserVersion", "ingestionStatus", "licenseTermsNote"] as const) {
+        if (!isNonEmptyString(metadata[field])) errors.push(`advisoryMetadata.${field} is required`);
+      }
+      if (!(["nvd", "osv", "cisa-kev", "cve-record", "vendor"] as readonly unknown[]).includes(metadata.source)) {
+        errors.push("advisoryMetadata.source is invalid");
+      }
+      if (!(["authoritative-source", "vendor-source", "community-curated", "unknown"] as readonly unknown[]).includes(metadata.sourceConfidence)) {
+        errors.push("advisoryMetadata.sourceConfidence is invalid");
+      }
+      if (!(["ingested", "partial", "rejected"] as readonly unknown[]).includes(metadata.ingestionStatus)) {
+        errors.push("advisoryMetadata.ingestionStatus is invalid");
+      }
+    }
   }
 
   for (const field of ["relatedCves", "relatedCwes", "relatedTechnologies", "limitations"] as const) {
