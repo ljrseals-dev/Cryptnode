@@ -194,7 +194,7 @@ describe("bounded advisory source acquisition", () => {
   it("enforces a request timeout", async () => {
     const client = new AdvisorySourceClient({
       timeoutMs: 5,
-      fetcher: async (_input, init) => new Promise((_resolve, reject) => {
+      fetcher: async (_input, init) => new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
       }),
     });
