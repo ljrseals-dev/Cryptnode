@@ -5,6 +5,23 @@ export interface IntelligenceClaim<T = unknown> {
   sourceEvidenceId: string; sourceName: string; observedAt: string;
   verification: "unverified" | "source-reported" | "independently-verified" | "disputed";
 }
+
+/**
+ * Append-only human/system adjudication event. It references claims but never
+ * edits or deletes the original source assertions.
+ */
+export interface ClaimResolution {
+  id: string;
+  subjectId: string;
+  kind: ClaimKind;
+  claimIds: readonly string[];
+  outcome: "resolved" | "unresolved";
+  selectedClaimId?: string;
+  rationale: string;
+  decidedBy: string;
+  decidedAt: string;
+}
+
 export function preserveConflictingClaims<T>(claims: readonly IntelligenceClaim<T>[], subjectId: string, kind: ClaimKind): IntelligenceClaim<T>[] {
   return claims.filter((claim) => claim.subjectId === subjectId && claim.kind === kind);
 }
