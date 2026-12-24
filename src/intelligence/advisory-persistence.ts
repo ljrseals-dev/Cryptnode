@@ -2,7 +2,10 @@ import { TextEncoder } from "node:util";
 import { sha256Hex, type AdvisoryEvidenceMetadata, type EvidenceRecord } from "../evidence/provenance.js";
 import { EvidenceStore } from "../evidence/store.js";
 import type { IntelligenceClaim } from "./claims.js";
-import type { AdvisoryIngestionResult } from "./advisories.js";
+import { ADVISORY_PARSER_VERSION, ADVISORY_SCHEMA_VERSION } from "./advisories.js";
+import type { AdvisoryClaim, AdvisoryIngestionResult, AdvisoryVersionRange, NormalizedAdvisory } from "./advisories.js";
+import { matchAdvisoryToIdentity, type AdvisoryIdentityCorrelation } from "./correlation.js";
+import type { PackageIdentity, SoftwareIdentity } from "./models/records.js";
 
 export interface PersistedAdvisoryIngestion {
   evidence: EvidenceRecord;
@@ -125,7 +128,7 @@ export async function persistAdvisoryIngestion(
 
 export interface PersistedAdvisoryCorrelation {
   evidenceId: string;
-  correlation: import("./correlation.js").AdvisoryIdentityCorrelation;
+  correlation: AdvisoryIdentityCorrelation;
 }
 
 /**
@@ -136,7 +139,7 @@ export interface PersistedAdvisoryCorrelation {
 export function correlatePersistedAdvisory(
   store: EvidenceStore,
   evidenceId: string,
-  identity: import("./models/records.js").PackageIdentity | import("./models/records.js").SoftwareIdentity,
+  identity: PackageIdentity | SoftwareIdentity,
 ): PersistedAdvisoryCorrelation {
   const evidence = store.listEvidence().find(record => record.id === evidenceId);
   if (!evidence) throw new Error("PERSISTED_ADVISORY_EVIDENCE_NOT_FOUND");
@@ -151,21 +154,26 @@ export function correlatePersistedAdvisory(
           typeof (claim.value as { product?: unknown }).product !== "string") {
         throw new Error("PERSISTED_ADVISORY_VERSION_RANGE_INVALID");
       }
-      return claim.value as import("./advisories.js").AdvisoryVersionRange;
+      return claim.value as AdvisoryVersionRange;
     });
 
   const sourceClaims = claims
     .filter(claim => claim.kind !== "version-range" &&
       !(claim.kind === "fixed-version" && claim.sourcePath?.startsWith("versionRanges[")))
     .filter(claim => claim.sourcePath !== undefined)
-    .map(claim => ({
-      kind: claim.kind as import("./advisories.js").AdvisoryClaim["kind"],
-      value: typeof claim.value === "string" ? claim.value : JSON.stringify(claim.value),
-      sourcePath: claim.sourcePath!,
-    }));
+    .map(claim => {
+      const value = typeof claim.value === "string" ? claim.value : JSON.stringify(claim.value);
+      if (value === undefined) throw new Error("PERSISTED_ADVISORY_CLAIM_NOT_SERIALIZABLE");
+      const sourceClaim: AdvisoryClaim = {
+        kind: claim.kind as AdvisoryClaim["kind"],
+        value,
+        sourcePath: claim.sourcePath!,
+      };
+      return sourceClaim;
+    });
 
-  const advisory: import("./advisories.js").NormalizedAdvisory = {
-    schemaVersion: metadata.schemaVersion as typeof import("./advisories.js").ADVISORY_SCHEMA_VERSION,
+  const advisory: NormalizedAdvisory = {
+    schemaVersion: metadata.schemaVersion as typeof ADVISORY_SCHEMA_VERSION,
     source: metadata.source,
     sourceIdentifier: metadata.sourceIdentifier,
     advisoryId: metadata.advisoryId,
@@ -178,7 +186,7 @@ export function correlatePersistedAdvisory(
     claims: sourceClaims,
     sourceConfidence: metadata.sourceConfidence,
     rawRecordSha256: evidence.contentHash,
-    parserVersion: metadata.parserVersion as typeof import("./advisories.js").ADVISORY_PARSER_VERSION,
+    parserVersion: metadata.parserVersion as typeof ADVISORY_PARSER_VERSION,
     licenseTermsNote: metadata.licenseTermsNote,
     ingestionStatus: metadata.ingestionStatus,
     limitations: evidence.limitations,
@@ -187,7 +195,7 @@ export function correlatePersistedAdvisory(
   };
   return {
     evidenceId,
-    correlation: import("./correlation.js").matchAdvisoryToIdentity(advisory, identity),
+    correlation: matchAdvisoryToIdentity(advisory, identity),
   };
 }
 
