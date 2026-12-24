@@ -142,9 +142,10 @@ function validateSnapshot(snapshot: InventorySnapshot, evidenceIds: ReadonlySet<
     entryIds.add(entry.entryId);
     if (!Number.isFinite(Date.parse(entry.observedAt))) throw new Error("INVENTORY_ENTRY_OBSERVED_AT_INVALID");
     validateIdentity(entry.identity);
-    const sourceEvidenceId = entry.sourceEvidenceId ?? entry.identity.sourceEvidence?.evidenceId;
-    if (sourceEvidenceId && !evidenceIds.has(sourceEvidenceId)) {
-      throw new Error("INVENTORY_ENTRY_EVIDENCE_NOT_FOUND");
+    for (const sourceEvidenceId of [entry.sourceEvidenceId, entry.identity.sourceEvidence?.evidenceId, snapshot.sourceEvidenceId]) {
+      if (sourceEvidenceId && !evidenceIds.has(sourceEvidenceId)) {
+        throw new Error("INVENTORY_ENTRY_EVIDENCE_NOT_FOUND");
+      }
     }
   }
 }
@@ -298,6 +299,7 @@ export class TriageEngine {
       storeVerification,
       findings,
       limitations: [
+        ...(snapshot.limitations ?? []),
         "This is source-scoped triage, not a verified vulnerability verdict.",
         "Only supplied inventory entries were assessed; no host, network, or endpoint scanning occurred.",
         "No remediation, configuration change, or external action was executed.",
