@@ -10,7 +10,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./evidence": "./dist/evidence/provenance.js",
+    "./evidence": "./dist/evidence/index.js",
     "./contracts": "./dist/integrations/contracts/index.js",
     "./authorization": "./dist/authorization/index.js",
     "./watchtower": "./dist/integrations/watchtower/index.js",

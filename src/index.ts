@@ -12,6 +12,7 @@ export type {
   VerificationState as EvidenceVerificationState,
 } from "./evidence/provenance.js";
 
+export * from "./evidence/store.js";
 export * from "./integrations/contracts/index.js";
 export * from "./intelligence/claims.js";
 export * from "./intelligence/advisories.js";
