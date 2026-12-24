@@ -132,7 +132,8 @@ describe("provenance-preserving advisory ingestion", () => {
     const { bytes } = input(raw);
     const result = ingestVendorAdvisory(raw, bytes, context);
     expect(result.advisory.sourceIdentifier).toBe("vendor:acme");
-    expect(result.advisory.versionRanges[0]).toMatchObject({ introduced: "2.0", fixed: "2.1" });
+    expect(result.advisory.products).toContain("Acme:Widget");
+    expect(result.advisory.versionRanges[0]).toMatchObject({ product: "Acme:Widget", introduced: "2.0", fixed: "2.1" });
   });
 
   it("returns a defensive copy of exact source bytes and rejects mismatched bytes", () => {

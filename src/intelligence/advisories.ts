@@ -451,11 +451,12 @@ export function ingestVendorAdvisory(
     const affected = object(rawProduct, "affectedProducts item");
     const name = string(affected.product);
     if (!name) continue;
-    products.push(name);
+    const productLabel = `${vendor}:${name}`;
+    products.push(productLabel);
     for (const rawRange of array(affected.versionRanges)) {
       const range = object(rawRange, "vendor version range");
       ranges.push({
-        product: name,
+        product: productLabel,
         ...(string(range.introduced) ? { introduced: string(range.introduced)! } : {}),
         ...(string(range.fixed) ? { fixed: string(range.fixed)! } : {}),
         ...(string(range.lessThan) ? { versionEndExcluding: string(range.lessThan)! } : {}),
