@@ -38,7 +38,7 @@ Supported modes: `files`, `input`, `auth-log`, `mcp-log`, `music-tree`, `clap-tr
 ## Trust and execution boundary
 
 - Every result contains `advisoryOnly: true`, producer identity, pinned commit, execution ID, timestamps, input descriptor hash, raw stdout hash, and typed producer findings.
-- The input descriptor hash covers the mode and canonical path. It is not a hash of the target file or directory contents.
+- The input descriptor hash covers the mode and canonical path. It is not a hash of the target file or directory contents.\n- Callers must supply one or more explicit `allowedRoots`; missing roots fail closed.\n- The adapter canonicalizes the target and roots, rejects targets outside the roots, rejects symlinks and special filesystem objects in the scan tree, and enforces a 10,000-file, 512 MiB, and 32-level preflight budget.\n- A preflight cannot eliminate time-of-check/time-of-use races if another process changes the target concurrently. Use immutable snapshots or an OS-enforced read-only sandbox.
 - A successful process means only that the CLI and findings export completed successfully. It does not mean the target is safe or clean.
 - Timeout, output cap, nonzero exit, missing Python, malformed database output, or pin/working-tree mismatch must remain an error/unknown result. Never map them to CLEAN.
 - Scores, tiers, guidance, and signal weights are producer claims, not Cryptnode-verified severity or proof of compromise.
@@ -53,4 +53,4 @@ Watchtower is used as supplied at the pinned commit. This integration does not m
 
 ## Verification status
 
-This milestone adds structured SQLite-backed finding ingestion. Build, typecheck, tests, and benign-fixture execution are pending CI and runtime validation.
+Milestone 2 adds structured SQLite-backed finding ingestion. Milestone 3 adds explicit authorized-root scope checks, symlink rejection, and traversal budgets. Build, typecheck, tests, and benign-fixture execution remain pending CI and runtime validation.
