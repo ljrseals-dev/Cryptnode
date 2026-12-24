@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { resolve, join, relative, sep, isAbsolute } from "node:path";
+import { enforceAdapterAuthorization } from "../../authorization/adapter-gate.js";
+import type { AuthorizationRequest } from "../../authorization/types.js";
 
 export const WATCHTOWER_REPOSITORY = "ljrseals-dev/watchtower-pattern";
 export const WATCHTOWER_PIN = "057289c1d75f5ed2cfd94124aecc8fcb98eee8b5";
@@ -16,6 +17,10 @@ export interface WatchtowerScanRequest {
   checkoutPath: string;
   targetPath: string;
   allowedRoots: string[];
+  /** Existing, explicitly approved directory for adapter-owned temporary state. */
+  workspaceRoot: string;
+  /** Host-supplied authorization assertion; see adapter-gate trust limitation. */
+  authorization: AuthorizationRequest;
   mode: WatchtowerMode;
   pythonExecutable?: string;
   timeoutMs?: number;
@@ -239,12 +244,24 @@ export async function runWatchtowerScan(request: WatchtowerScanRequest): Promise
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 10 * 60_000) throw new Error("timeoutMs must be between 1 and 600000");
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1024 || maxOutputBytes > 16 * 1024 * 1024) throw new Error("maxOutputBytes must be between 1024 and 16777216");
 
-  const checkout = resolve(request.checkoutPath);
-  const target = resolve(request.targetPath);
+  const checkout = await realpath(resolve(request.checkoutPath));
+  const target = await validateTargetScope(request.targetPath, request.allowedRoots, request.mode);
+  const workspaceRoot = await realpath(request.workspaceRoot);
+  if (!(await lstat(workspaceRoot)).isDirectory()) throw new Error("workspaceRoot must be an existing directory");
+  const canonicalRoots = await Promise.all(request.allowedRoots.map(root => realpath(root)));
+  if (!canonicalRoots.some(root => isPathWithinRoot(root, workspaceRoot))) {
+    throw new Error("workspaceRoot is outside explicitly authorized roots");
+  }
+  enforceAdapterAuthorization(request.authorization, {
+    operation: "watchtower.scan",
+    targetAsset: `watchtower:${request.mode}:${target}`,
+    requestedPaths: [checkout, target, workspaceRoot],
+    allowedRoots: canonicalRoots,
+  });
   const startedAt = new Date().toISOString();
   const executionId = randomUUID();
   const inputDescriptorHash = createHash("sha256").update(JSON.stringify({ mode: request.mode, target })).digest("hex");
-  const tempHome = await mkdtemp(join(tmpdir(), "cryptnode-watchtower-"));
+  const tempHome = await mkdtemp(join(workspaceRoot, "cryptnode-watchtower-XXXXXX"));
   const databasePath = join(tempHome, "watchtower.db");
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH || process.env.Path || "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", HOME: tempHome, USERPROFILE: tempHome, TMPDIR: tempHome, TMP: tempHome, TEMP: tempHome, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1" };
   let status: WatchtowerScanResult["status"] = "error";

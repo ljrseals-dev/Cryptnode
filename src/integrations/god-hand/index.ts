@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { lstat, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { enforceAdapterAuthorization } from "../../authorization/adapter-gate.js";
+import type { AuthorizationRequest } from "../../authorization/types.js";
 
 export const GOD_HAND_REPOSITORY = "ljrseals-dev/God-Hand";
 export const GOD_HAND_PIN = "d6e97b49d0d0614504786aa172e3703694b6af9d";
@@ -13,6 +14,10 @@ export interface GodHandReplayRequest {
   replayFile: string;
   forensicsPath: string;
   allowedRoots: string[];
+  /** Existing, explicitly approved directory for adapter-owned temporary state. */
+  workspaceRoot: string;
+  /** Host-supplied authorization assertion; see adapter-gate trust limitation. */
+  authorization: AuthorizationRequest;
   pythonExecutable?: string;
   timeoutMs?: number;
   maxOutputBytes?: number;
@@ -131,9 +136,27 @@ export async function runGodHandReplay(request: GodHandReplayRequest): Promise<G
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600_000) throw new Error("timeoutMs must be between 1 and 600000");
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1024 || maxOutputBytes > 8 * 1024 * 1024) throw new Error("maxOutputBytes must be between 1024 and 8388608");
   const python = request.pythonExecutable ?? process.env.PYTHON ?? "python3";
-  const checkout = resolve(request.checkoutPath);
+  const checkout = await realpath(resolve(request.checkoutPath));
   const startedAt = new Date().toISOString();
-  const tempHome = await mkdtemp(join(tmpdir(), "cryptnode-godhand-"));
+  let forensicsPath = resolve(request.forensicsPath);
+  const configRoot = await checkAllowedPath(request.configRoot, request.allowedRoots, "directory");
+  const replayFile = await checkAllowedPath(request.replayFile, request.allowedRoots, "file");
+  const outputParent = await checkAllowedPath(resolve(forensicsPath, ".."), request.allowedRoots, "directory");
+  forensicsPath = join(outputParent, forensicsPath.split(/[\\/]/).pop() || "forensics.jsonl");
+  try { await lstat(forensicsPath); throw new Error("forensicsPath must be a new file for each replay"); }
+  catch (error) { if (error instanceof Error && error.message.includes("must be a new file")) throw error; if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  const workspaceRoot = await checkAllowedPath(request.workspaceRoot, request.allowedRoots, "directory");
+  const canonicalRoots = await Promise.all(request.allowedRoots.map(async root => {
+    if ((await lstat(root)).isSymbolicLink()) throw new Error("Symlink allowed roots are not accepted");
+    return realpath(root);
+  }));
+  enforceAdapterAuthorization(request.authorization, {
+    operation: "god-hand.replay.monitor",
+    targetAsset: `god-hand:monitor-replay:${replayFile}`,
+    requestedPaths: [checkout, configRoot, replayFile, outputParent, forensicsPath, workspaceRoot],
+    allowedRoots: canonicalRoots,
+  });
+  const tempHome = await mkdtemp(join(workspaceRoot, "cryptnode-godhand-XXXXXX"));
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH || "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     HOME: tempHome, TMPDIR: tempHome, TMP: tempHome, TEMP: tempHome,
@@ -142,14 +165,7 @@ export async function runGodHandReplay(request: GodHandReplayRequest): Promise<G
   let status: GodHandReplayResult["status"] = "error";
   let exitCode: number | null = null, stdout = "", stderr = "", forensicsHash: string | null = null;
   let verification: GodHandReplayResult["verification"] = "not_available";
-  let forensicsPath = resolve(request.forensicsPath);
   try {
-    const configRoot = await checkAllowedPath(request.configRoot, request.allowedRoots, "directory");
-    const replayFile = await checkAllowedPath(request.replayFile, request.allowedRoots, "file");
-    const outputParent = await checkAllowedPath(resolve(forensicsPath, ".."), request.allowedRoots, "directory");
-    forensicsPath = join(outputParent, forensicsPath.split(/[\\/]/).pop() || "forensics.jsonl");
-    try { await lstat(forensicsPath); throw new Error("forensicsPath must be a new file for each replay"); }
-    catch (error) { if (error instanceof Error && error.message.includes("must be a new file")) throw error; if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     const rev = await execute("git", ["rev-parse", "HEAD"], checkout, env, 10_000, 16_384);
     const dirty = rev.code === 0 ? await execute("git", ["status", "--porcelain"], checkout, env, 10_000, 16_384) : null;
     if (rev.status !== "completed" || rev.code !== 0 || rev.stdout.trim() !== GOD_HAND_PIN ||
