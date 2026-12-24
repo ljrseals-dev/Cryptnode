@@ -16,6 +16,8 @@ export interface InventoryEntry {
   identity: PackageIdentity | SoftwareIdentity;
   observedAt: string;
   sourceEvidenceId?: string;
+  licenses?: readonly string[];
+  limitations?: readonly string[];
 }
 
 export interface InventorySnapshot {
@@ -23,6 +25,7 @@ export interface InventorySnapshot {
   capturedAt: string;
   source: InventorySource;
   sourceEvidenceId?: string;
+  sourceDocumentSha256?: string;
   entries: readonly InventoryEntry[];
   limitations?: readonly string[];
 }
@@ -51,6 +54,9 @@ export interface TriageFinding {
   sourceEvidenceId: string;
   sourceEvidenceIds: readonly string[];
   inventorySourceEvidenceId?: string;
+  inventorySourceDocumentSha256?: string;
+  inventoryLicenses?: readonly string[];
+  inventoryEntryLimitations?: readonly string[];
   sourceUrl: string;
   sourceRecordSha256: string;
   sourceConfidence: NormalizedAdvisory["sourceConfidence"];
@@ -77,6 +83,7 @@ export interface TriageReport {
   snapshotId: string;
   inventorySource: InventorySource;
   inventorySnapshotHash: string;
+  inventorySourceDocumentSha256?: string;
   inventoryEntryCount: number;
   advisoryEvidenceCount: number;
   assessedPairCount: number;
@@ -121,9 +128,24 @@ function validateIdentity(identity: PackageIdentity | SoftwareIdentity): void {
         typeof identity.version !== "string" || !identity.version.trim()) {
       throw new Error("INVENTORY_PACKAGE_ECOSYSTEM_AND_VERSION_REQUIRED");
     }
+    for (const field of ["vendor", "cpe", "purl"] as const) {
+      if (identity[field] !== undefined && (typeof identity[field] !== "string" || !identity[field]!.trim())) {
+        throw new Error(`INVENTORY_PACKAGE_${field.toUpperCase()}_INVALID`);
+      }
+    }
+    for (const field of ["alternatePurls", "alternateCpes"] as const) {
+      if (identity[field] !== undefined && (!Array.isArray(identity[field]) || identity[field]!.some(value => typeof value !== "string" || !value.trim()))) {
+        throw new Error(`INVENTORY_PACKAGE_${field.toUpperCase()}_INVALID`);
+      }
+    }
   } else {
     for (const field of ["vendor", "version", "cpe", "purl"] as const) {
       if (identity[field] !== undefined && (typeof identity[field] !== "string" || !identity[field]!.trim())) {
+        throw new Error(`INVENTORY_SOFTWARE_${field.toUpperCase()}_INVALID`);
+      }
+    }
+    for (const field of ["alternatePurls", "alternateCpes"] as const) {
+      if (identity[field] !== undefined && (!Array.isArray(identity[field]) || identity[field]!.some(value => typeof value !== "string" || !value.trim()))) {
         throw new Error(`INVENTORY_SOFTWARE_${field.toUpperCase()}_INVALID`);
       }
     }
@@ -144,6 +166,9 @@ function validateSnapshot(snapshot: InventorySnapshot, evidenceIds: ReadonlySet<
   if (snapshot.sourceEvidenceId !== undefined && (typeof snapshot.sourceEvidenceId !== "string" || !snapshot.sourceEvidenceId.trim())) {
     throw new Error("INVENTORY_SNAPSHOT_EVIDENCE_ID_INVALID");
   }
+  if (snapshot.sourceDocumentSha256 !== undefined && !/^[a-f0-9]{64}$/.test(snapshot.sourceDocumentSha256)) {
+    throw new Error("INVENTORY_SOURCE_DOCUMENT_HASH_INVALID");
+  }
   if (snapshot.sourceEvidenceId && !evidenceIds.has(snapshot.sourceEvidenceId)) {
     throw new Error("INVENTORY_SNAPSHOT_EVIDENCE_NOT_FOUND");
   }
@@ -155,6 +180,11 @@ function validateSnapshot(snapshot: InventorySnapshot, evidenceIds: ReadonlySet<
     entryIds.add(entry.entryId);
     if (typeof entry.observedAt !== "string" || !Number.isFinite(Date.parse(entry.observedAt))) throw new Error("INVENTORY_ENTRY_OBSERVED_AT_INVALID");
     validateIdentity(entry.identity);
+    for (const field of ["licenses", "limitations"] as const) {
+      if (entry[field] !== undefined && (!Array.isArray(entry[field]) || entry[field]!.some(value => typeof value !== "string" || !value.trim()))) {
+        throw new Error(`INVENTORY_ENTRY_${field.toUpperCase()}_INVALID`);
+      }
+    }
     if (entry.sourceEvidenceId !== undefined && (typeof entry.sourceEvidenceId !== "string" || !entry.sourceEvidenceId.trim())) {
       throw new Error("INVENTORY_ENTRY_EVIDENCE_ID_INVALID");
     }
@@ -236,6 +266,9 @@ function makeFinding(
     sourceEvidenceId: evidenceId,
     sourceEvidenceIds,
     ...(inventorySourceEvidenceId ? { inventorySourceEvidenceId } : {}),
+    ...(snapshot.sourceDocumentSha256 ? { inventorySourceDocumentSha256: snapshot.sourceDocumentSha256 } : {}),
+    ...(entry.licenses ? { inventoryLicenses: entry.licenses } : {}),
+    ...(entry.limitations ? { inventoryEntryLimitations: entry.limitations } : {}),
     sourceUrl: advisory.canonicalUrl,
     sourceRecordSha256: advisory.rawRecordSha256,
     sourceConfidence: advisory.sourceConfidence,
@@ -257,6 +290,7 @@ function makeFinding(
     limitations: [
       ...correlation.limitations,
       ...(snapshot.limitations ?? []),
+      ...(entry.limitations ?? []),
       ...(ransomwareCampaignUseAssertions.length > 1
         ? ["CISA KEV snapshots disagree on ransomware campaign-use status; retain all assertions for human review."] : []),
       "Inventory completeness and collection method are caller-supplied and were not independently verified.",
@@ -338,6 +372,7 @@ export class TriageEngine {
       snapshotId: snapshot.snapshotId,
       inventorySource: snapshot.source,
       inventorySnapshotHash,
+      ...(snapshot.sourceDocumentSha256 ? { inventorySourceDocumentSha256: snapshot.sourceDocumentSha256 } : {}),
       inventoryEntryCount: snapshot.entries.length,
       advisoryEvidenceCount: advisoryEvidence.length,
       assessedPairCount,

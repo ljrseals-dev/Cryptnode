@@ -118,6 +118,8 @@ export interface SoftwareIdentity {
   version?: string;
   cpe?: string;
   purl?: string;
+  alternatePurls?: readonly string[];
+  alternateCpes?: readonly string[];
   sourceEvidence?: SourceEvidenceRef;
 }
 
@@ -127,7 +129,11 @@ export interface PackageIdentity {
   name: string;
   ecosystem: string; // npm, pypi, go, maven, ...
   version: string;
+  vendor?: string;
   purl?: string;
+  cpe?: string;
+  alternatePurls?: readonly string[];
+  alternateCpes?: readonly string[];
   hashes?: readonly { alg: string; value: string }[];
   sourceEvidence?: SourceEvidenceRef;
 }
