@@ -76,8 +76,8 @@ function canonicalPayload(p: SignedApprovalPayload): string {
     principalId: p.principalId,
     operation: p.operation,
     targetAsset: p.targetAsset,
-    requestedPaths: [...p.requestedPaths].map(path.resolve).sort(),
-    allowedRoots: [...p.allowedRoots].map(path.resolve).sort(),
+    requestedPaths: [...p.requestedPaths].map(value => path.resolve(value)).sort(),
+    allowedRoots: [...p.allowedRoots].map(value => path.resolve(value)).sort(),
     policyId: p.policyId,
     policyVersion: p.policyVersion,
     issuedAt: p.issuedAt,
@@ -95,8 +95,8 @@ function validTime(value: string): number {
 }
 
 function samePaths(a: readonly string[], b: readonly string[]): boolean {
-  const left = [...new Set(a.map(path.resolve))].sort();
-  const right = [...new Set(b.map(path.resolve))].sort();
+  const left = [...new Set(a.map(value => path.resolve(value)))].sort();
+  const right = [...new Set(b.map(value => path.resolve(value)))].sort();
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
