@@ -105,6 +105,7 @@ describe("evidence-first inventory triage", () => {
         sourceListedInCisaKev: true,
         kevEvidenceIds: [kev.evidence.id],
         ransomwareCampaignUse: "Known",
+        ransomwareCampaignUseAssertions: ["Known"],
         sourceSeverity: "HIGH",
         reviewPriority: "urgent-human-review",
         recommendedIntervention: "URGENT_HUMAN_REVIEW_AND_VENDOR_MITIGATION",
@@ -121,6 +122,7 @@ describe("evidence-first inventory triage", () => {
         recommendedIntervention: "COLLECT_EXACT_VERSION_AND_PACKAGE_ID",
       });
       expect(report.findings.every(finding => finding.decision.outcome === "INSUFFICIENT_EVIDENCE")).toBe(true);
+      expect(affected?.decision.reasons).toContain("Evidence freshness has not been evaluated by policy");
       expect(report.limitations.some(item => item.includes("No remediation"))).toBe(true);
       expect(report.inventorySnapshotHash).toMatch(/^[a-f0-9]{64}$/);
       expect(report.storeVerification).toMatchObject({ evidenceCount: 2 });
