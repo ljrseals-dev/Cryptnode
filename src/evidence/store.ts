@@ -1,8 +1,8 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import {
-  mkdir, lstat, open, readFile, readdir, rename, rm, unlink,
+  mkdir, lstat, open, readFile, readdir, rename, unlink, realpath,
   type FileHandle,
 } from "node:fs/promises";
 import {
@@ -278,7 +278,7 @@ export class EvidenceStore {
     if (!nonEmpty(rootPath)) throw new Error("STORE_ROOT_REQUIRED");
     const requestedRoot = resolve(rootPath);
     await ensureDirectory(requestedRoot);
-    const root = await import("node:fs/promises").then(fs => fs.realpath(requestedRoot));
+    const root = await realpath(requestedRoot);
     const eventsPath = join(root, "events");
     const blobRoot = join(root, "blobs", "sha256");
     await ensureDirectory(eventsPath);
