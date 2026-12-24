@@ -199,7 +199,7 @@ function build(
     ? resolveSourceDocumentPath(parsed, context.sourceDocumentPath)
     : parsed;
   if (JSON.stringify(selectedRecord) !== JSON.stringify(rawRecord)) {
-    throw new Error("rawRecord must be the selected value of rawRecordBytes at sourceDocumentPath");
+    throw new Error("rawRecord must be the parsed value selected from rawRecordBytes at sourceDocumentPath");
   }
   const publishedAt = details.publishedAt;
   const modifiedAt = details.modifiedAt;
