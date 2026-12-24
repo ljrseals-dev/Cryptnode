@@ -16,7 +16,8 @@
     "./watchtower": "./dist/integrations/watchtower/index.js",
     "./god-hand": "./dist/integrations/god-hand/index.js",
     "./advisories": "./dist/intelligence/advisories.js",
-    "./correlation": "./dist/intelligence/correlation.js"
+    "./correlation": "./dist/intelligence/correlation.js",
+    "./advisory-persistence": "./dist/intelligence/advisory-persistence.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

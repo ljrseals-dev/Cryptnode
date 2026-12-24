@@ -15,7 +15,7 @@ const EVENT_SCHEMA_VERSION = 1 as const;
 const EVENT_FILE_RE = /^(\d{20})-([a-f0-9]{64})\.json$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 const CLAIM_KINDS: readonly ClaimKind[] = [
-  "cvss-vector", "severity", "affected-version", "exploit-status", "remediation",
+  "cvss-vector", "severity", "affected-version", "fixed-version", "exploit-status", "remediation",
 ];
 const CLAIM_VERIFICATIONS = [
   "unverified", "source-reported", "independently-verified", "disputed",
@@ -106,6 +106,7 @@ function validateClaim(value: unknown): string[] {
     if (!nonEmpty(value[field])) errors.push(`${field} is required`);
   }
   if (!(CLAIM_KINDS as readonly unknown[]).includes(value.kind)) errors.push("kind is invalid");
+  if (value.sourcePath !== undefined && !nonEmpty(value.sourcePath)) errors.push("sourcePath must be a non-empty string when supplied");
   if (!(CLAIM_VERIFICATIONS as readonly unknown[]).includes(value.verification)) errors.push("verification is invalid");
   if (!validTimestamp(value.observedAt)) errors.push("observedAt must be a valid timestamp");
   if (!("value" in value) || value.value === undefined) errors.push("value is required");

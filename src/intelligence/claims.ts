@@ -1,5 +1,5 @@
 /** Source claims are assertions; conflicting values must remain visible. */
-export type ClaimKind = "cvss-vector" | "severity" | "affected-version" | "exploit-status" | "remediation";
+export type ClaimKind = "cvss-vector" | "severity" | "affected-version" | "exploit-status" | "remediation" | "fixed-version";
 export interface IntelligenceClaim<T = unknown> {
   id: string; subjectId: string; kind: ClaimKind; value: T;
   sourceEvidenceId: string; sourceName: string; observedAt: string;

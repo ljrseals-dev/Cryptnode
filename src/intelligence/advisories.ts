@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import type { RetrievalMethod } from "../evidence/provenance.js";
 
-export const ADVISORY_SCHEMA_VERSION = "1.0.0" as const;
-export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.2" as const;
+export const ADVISORY_SCHEMA_VERSION = "1.1.0" as const;
+export const ADVISORY_PARSER_VERSION = "cn05-advisory-parser/1.0.3" as const;
 export const MAX_ADVISORY_RECORD_BYTES = 10 * 1024 * 1024;
 export const MAX_NVD_CONFIGURATION_DEPTH = 64;
 export const MAX_NVD_CONFIGURATION_NODES = 10_000;
@@ -48,6 +49,7 @@ export interface NormalizedAdvisory {
   sourceAddedAt?: string;
   dueDate?: string;
   retrievedAt: string;
+  retrievalMethod: RetrievalMethod;
   products: readonly string[];
   versionRanges: readonly AdvisoryVersionRange[];
   claims: readonly AdvisoryClaim[];
@@ -69,6 +71,7 @@ export interface AdvisoryIngestionContext {
   /** Exact canonical source URL supplied by the collector; no URL is synthesized. */
   canonicalUrl: string;
   retrievedAt: string;
+  retrievalMethod?: RetrievalMethod;
   licenseTermsNote: string;
 }
 
@@ -113,6 +116,9 @@ function validateContext(context: AdvisoryIngestionContext): void {
     throw new Error("canonicalUrl must be HTTPS and must not contain credentials");
   }
   requireIso(context.retrievedAt, "retrievedAt");
+  if (context.retrievalMethod !== undefined && !["api", "bulk-download", "manual", "vendor-advisory", "public-disclosure", "unknown"].includes(context.retrievalMethod)) {
+    throw new Error("retrievalMethod is invalid");
+  }
   if (!context.licenseTermsNote.trim()) throw new Error("licenseTermsNote is required; use an explicit unknown note when unresolved");
 }
 
@@ -165,6 +171,8 @@ function build(
   const versionRanges = details.versionRanges ?? [];
   const products = [...new Set([...(details.products ?? []), ...versionRanges.map((range) => range.product)].filter(Boolean))];
   const limitations = [...(details.limitations ?? [])];
+  const retrievalMethod = context.retrievalMethod ?? "unknown";
+  if (retrievalMethod === "unknown") limitations.push("Retrieval method was not supplied by the collector.");
   const status: IngestionStatus = products.length === 0 && versionRanges.length === 0
     ? "partial"
     : "ingested";
@@ -177,6 +185,7 @@ function build(
     canonicalUrl: context.canonicalUrl,
     publisher,
     retrievedAt: context.retrievedAt,
+    retrievalMethod,
     products,
     versionRanges,
     claims: details.claims ?? [],
