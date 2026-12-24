@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 
@@ -119,7 +119,7 @@ export async function runWatchtowerScan(request: WatchtowerScanRequest): Promise
   const executionId = randomUUID();
   const inputHash = createHash("sha256").update(JSON.stringify({ mode: request.mode, target })).digest("hex");
   const tempHome = await mkdtemp(join(tmpdir(), "cryptnode-watchtower-"));
-  const env = { ...process.env, HOME: tempHome, USERPROFILE: tempHome, PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1" };
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: tempHome, USERPROFILE: tempHome, TMPDIR: tempHome, TMP: tempHome, TEMP: tempHome, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1" };
   let status: WatchtowerScanResult["status"] = "error";
   let exitCode: number | null = null;
   let rawOutput = "";
@@ -144,6 +144,9 @@ export async function runWatchtowerScan(request: WatchtowerScanRequest): Promise
         if (result.status === "completed" && result.code !== 0) status = "error";
       }
     }
+  } catch (error) {
+    status = "error";
+    stderr = error instanceof Error ? error.message : "Watchtower process could not be started.";
   } finally {
     await rm(tempHome, { recursive: true, force: true });
   }
