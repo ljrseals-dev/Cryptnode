@@ -138,6 +138,9 @@ function build(
   if (!(rawRecordBytes instanceof Uint8Array) || rawRecordBytes.byteLength === 0) {
     throw new Error("rawRecordBytes must contain the exact non-empty source response bytes");
   }
+  if (rawRecordBytes.byteLength > MAX_ADVISORY_RECORD_BYTES) {
+    throw new Error(`rawRecordBytes exceeds the ${MAX_ADVISORY_RECORD_BYTES}-byte ingestion limit`);
+  }
   // Ensure the bytes and parsed object are not accidentally unrelated.
   let parsed: unknown;
   try {
