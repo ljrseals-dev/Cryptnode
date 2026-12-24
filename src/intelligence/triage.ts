@@ -87,6 +87,7 @@ export interface TriageReport {
 }
 
 const MAX_INVENTORY_ENTRIES = 100_000;
+const MAX_INVENTORY_SNAPSHOT_BYTES = 32 * 1024 * 1024;
 const INVENTORY_SOURCES: readonly InventorySource[] = ["manual", "cyclonedx", "spdx", "cmdb"];
 
 function isPackageIdentity(identity: PackageIdentity | SoftwareIdentity): identity is PackageIdentity {
@@ -119,7 +120,7 @@ function validateIdentity(identity: PackageIdentity | SoftwareIdentity): void {
     }
   } else {
     for (const field of ["vendor", "version", "cpe", "purl"] as const) {
-      if (identity[field] !== undefined && typeof identity[field] !== "string") {
+      if (identity[field] !== undefined && (typeof identity[field] !== "string" || !identity[field]!.trim())) {
         throw new Error(`INVENTORY_SOFTWARE_${field.toUpperCase()}_INVALID`);
       }
     }
@@ -127,18 +128,23 @@ function validateIdentity(identity: PackageIdentity | SoftwareIdentity): void {
 }
 
 function validateSnapshot(snapshot: InventorySnapshot, evidenceIds: ReadonlySet<string>): void {
-  if (!snapshot.snapshotId.trim()) throw new Error("INVENTORY_SNAPSHOT_ID_REQUIRED");
+  if (typeof snapshot.snapshotId !== "string" || !snapshot.snapshotId.trim()) throw new Error("INVENTORY_SNAPSHOT_ID_REQUIRED");
   if (!Number.isFinite(Date.parse(snapshot.capturedAt))) throw new Error("INVENTORY_CAPTURED_AT_INVALID");
   if (!(INVENTORY_SOURCES as readonly string[]).includes(snapshot.source)) throw new Error("INVENTORY_SOURCE_INVALID");
   if (!Array.isArray(snapshot.entries) || snapshot.entries.length > MAX_INVENTORY_ENTRIES) {
     throw new Error("INVENTORY_ENTRY_LIMIT_OR_SHAPE_INVALID");
+  }
+  if (snapshot.limitations !== undefined && (!Array.isArray(snapshot.limitations) ||
+      snapshot.limitations.some(item => typeof item !== "string" || !item.trim()))) {
+    throw new Error("INVENTORY_LIMITATIONS_INVALID");
   }
   if (snapshot.sourceEvidenceId && !evidenceIds.has(snapshot.sourceEvidenceId)) {
     throw new Error("INVENTORY_SNAPSHOT_EVIDENCE_NOT_FOUND");
   }
   const entryIds = new Set<string>();
   for (const entry of snapshot.entries) {
-    if (!entry.entryId.trim() || !entry.assetId.trim()) throw new Error("INVENTORY_ENTRY_ID_REQUIRED");
+    if (!entry || typeof entry !== "object" || typeof entry.entryId !== "string" || !entry.entryId.trim() ||
+        typeof entry.assetId !== "string" || !entry.assetId.trim()) throw new Error("INVENTORY_ENTRY_ID_REQUIRED");
     if (entryIds.has(entry.entryId)) throw new Error("INVENTORY_ENTRY_ID_DUPLICATE");
     entryIds.add(entry.entryId);
     if (!Number.isFinite(Date.parse(entry.observedAt))) throw new Error("INVENTORY_ENTRY_OBSERVED_AT_INVALID");
@@ -260,7 +266,10 @@ export class TriageEngine {
     const evidence = this.store.listEvidence();
     const evidenceIds = new Set(evidence.map(record => record.id));
     validateSnapshot(snapshot, evidenceIds);
-    const inventorySnapshotHash = sha256Hex(new TextEncoder().encode(stableJson(snapshot)));
+    const canonicalSnapshot = stableJson(snapshot);
+    const snapshotBytes = new TextEncoder().encode(canonicalSnapshot);
+    if (snapshotBytes.byteLength > MAX_INVENTORY_SNAPSHOT_BYTES) throw new Error("INVENTORY_SNAPSHOT_TOO_LARGE");
+    const inventorySnapshotHash = sha256Hex(snapshotBytes);
     const advisoryEvidence = evidence.filter(record => record.advisoryMetadata !== undefined);
     const allClaims = this.store.listClaims();
     const claimsByEvidence = new Map<string, typeof allClaims>();
@@ -317,6 +326,9 @@ export class TriageEngine {
         ...(snapshot.limitations ?? []),
         "This is source-scoped triage, not a verified vulnerability verdict.",
         "Only supplied inventory entries were assessed; no host, network, or endpoint scanning occurred.",
+        "Inventory bytes are hashed in the report but are not yet persisted by this triage module.",
+        ...(!snapshot.sourceEvidenceId && !snapshot.entries.some(entry => entry.sourceEvidenceId || entry.identity.sourceEvidence?.evidenceId)
+          ? ["Inventory snapshot is not linked to a durable source evidence record."] : []),
         "No remediation, configuration change, or external action was executed.",
         "No CVSS/EPSS aggregation or invented risk score is produced.",
       ],
