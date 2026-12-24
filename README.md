@@ -41,11 +41,28 @@ Live eBPF activation and autonomous containment are not enabled. The forensic ch
 
 Current `main` CI run [51506673224](https://github.com/ljrseals-dev/Cryptnode/actions/runs/51506673224) used Node 22.24.0 and npm 10.9.9. The build, typecheck, and 18 Vitest tests passed.
 
-**Reproducible installation is not yet accepted:** no committed `package-lock.json` exists, and current CI uses `npm install`, not `npm ci`. A separate current-main `npm audit` and retained CycloneDX SBOM have not been established. Local execution for this audit was NOT RUN. See [Build Acceptance 02](docs/audit/BUILD_ACCEPTANCE_02.md), [Implementation Matrix 02](docs/audit/IMPLEMENTATION_MATRIX_02.md), and [Foundation Reconciliation 02](docs/audit/FOUNDATION_RECONCILIATION_02.md).
+**Reproducible installation (03):** `package-lock.json` is now committed and CI requires `npm ci`. Reviewer must re-run build evidence on Node 22. A separate current-main `npm audit` and retained CycloneDX SBOM have not been established. Local execution for this audit was NOT RUN. See [Build Acceptance 02](docs/audit/BUILD_ACCEPTANCE_02.md), [Implementation Matrix 02](docs/audit/IMPLEMENTATION_MATRIX_02.md), and [Foundation Reconciliation 02](docs/audit/FOUNDATION_RECONCILIATION_02.md).
 
-## Not yet implemented
+## Foundation Completion 03 additions
 
-Dedicated CVE/CWE/CVSS/KEV/EPSS/vendor-advisory/software-identity schemas and ingestion, durable evidence storage, append-only conflict resolution, a decision-level `INSUFFICIENT_EVIDENCE` gate, a mandatory adapter policy host, OS-enforced worker isolation, and offline snapshots remain planned or blocked. Cryptnode is not production-ready.
+- `src/authorization` — mandatory authorization host (default DENY, path/operation/expiry checks, audit).
+- `src/intelligence/models` — typed CVE/CWE/CVSS/KEV/EPSS/advisory/package/SBOM domain models (schema 1.0.0).
+- `src/intelligence/decision-gate` — executable SUPPORTED / CONTRADICTED / INSUFFICIENT_EVIDENCE / NOT_ASSESSED gate.
+- Committed `package-lock.json` and CI updated to require `npm ci`.
+- Documentation set under `docs/*_03.md`.
+
+See [FOUNDATION_COMPLETION_03](docs/audit/FOUNDATION_COMPLETION_03.md) and [IMPLEMENTATION_MATRIX_03](docs/audit/IMPLEMENTATION_MATRIX_03.md).
+
+## Still not implemented / blocked
+
+- OS-enforced worker isolation (namespaces/seccomp/cgroups) — BLOCKED on unsupported hosts.
+- Live intelligence source adapters (NVD, CVE.org, EPSS, OSV, GitHub Advisories) with offline fixtures.
+- Durable append-only evidence store and formal conflict-resolution events.
+- Wiring of AuthorizationEngine into Watchtower/God-Hand spawn paths.
+- Full SCA pipeline (CycloneDX/SPDX/Syft/Grype).
+- Expanded multi-job CI matrix.
+
+Cryptnode is **not** production-ready.
 
 ## Security posture
 

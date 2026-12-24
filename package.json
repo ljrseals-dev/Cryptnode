@@ -12,13 +12,15 @@
     ".": "./dist/index.js",
     "./evidence": "./dist/evidence/provenance.js",
     "./contracts": "./dist/integrations/contracts/index.js",
+    "./authorization": "./dist/authorization/index.js",
     "./watchtower": "./dist/integrations/watchtower/index.js",
     "./god-hand": "./dist/integrations/god-hand/index.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "audit": "npm audit --omit=dev || true"
   },
   "devDependencies": {
     "typescript": "^5.7.3",
