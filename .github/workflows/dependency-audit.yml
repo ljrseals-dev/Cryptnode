@@ -33,6 +33,10 @@ jobs:
           printf '%s\n' "$audit_status" > dependency-audit.exit
           echo "audit_status=$audit_status" >> "$GITHUB_OUTPUT"
           exit 0
+      - name: Print concise advisory inventory
+        if: always()
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; const a=JSON.parse(fs.readFileSync("dependency-audit.json","utf8")); console.log("Vulnerability totals:", JSON.stringify(a.metadata?.vulnerabilities ?? {})); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) { for (const item of v.via ?? []) { if (typeof item === "object") console.log(JSON.stringify({package:name,severity:item.severity,title:item.title,url:item.url,range:item.range,fixAvailable:v.fixAvailable})); } }'
       - name: Generate CycloneDX SBOM
         if: always()
         run: npm sbom --sbom-format=cyclonedx > dependency-sbom.cdx.json
