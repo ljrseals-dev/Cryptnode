@@ -266,7 +266,7 @@ export class AdvisorySourceClient {
   }
 
   normalizeCisaKevEntry(snapshot: CisaKevCatalogSnapshot, cveId: string): AdvisoryIngestionResult {
-    if (!/^CVE-\\d{4}-\\d{4,}$/.test(cveId)) throw new Error("ADVISORY_CVE_ID_INVALID");
+    if (!/^CVE-\d{4}-\d{4,}$/.test(cveId)) throw new Error("ADVISORY_CVE_ID_INVALID");
     if (snapshot.canonicalUrl !== CISA_KEV_URL || snapshot.responseContentType !== "application/json" ||
         snapshot.count !== snapshot.entries.length || !Number.isFinite(Date.parse(snapshot.retrievedAt))) {
       throw new Error("ADVISORY_CISA_KEV_SNAPSHOT_METADATA_INVALID");
@@ -274,7 +274,7 @@ export class AdvisorySourceClient {
     if (sha256Hex(snapshot.rawRecordBytes) !== snapshot.rawRecordSha256) throw new Error("ADVISORY_CISA_KEV_SNAPSHOT_HASH_MISMATCH");
     const entry = snapshot.entries.find(candidate => candidate.cveId === cveId);
     if (!entry) throw new Error("ADVISORY_CISA_KEV_CVE_NOT_FOUND");
-    const pathMatch = /^vulnerabilities\\[(\\d+)\\]$/.exec(entry.sourceDocumentPath);
+    const pathMatch = /^vulnerabilities\[(\d+)\]$/.exec(entry.sourceDocumentPath);
     if (!pathMatch) throw new Error("ADVISORY_CISA_KEV_SOURCE_PATH_INVALID");
     const feed = parseJson(snapshot.rawRecordBytes);
     const feedEntries = feed.vulnerabilities;
