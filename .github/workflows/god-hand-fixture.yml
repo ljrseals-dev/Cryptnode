@@ -45,6 +45,6 @@ jobs:
           npm test
       - name: Execute pinned God Hand replay in monitor-only mode
         env:
-          GOD_HAND_CHECKOUT: "$RUNNER_TEMP/god-hand"
-          PYTHON: "$RUNNER_TEMP/godhand-venv/bin/python"
+          GOD_HAND_CHECKOUT: "${{ runner.temp }}/god-hand"
+          PYTHON: "${{ runner.temp }}/godhand-venv/bin/python"
         run: node tests/integrations/god-hand-fixture.mjs
