@@ -36,6 +36,6 @@ jobs:
         run: npm run build
       - name: Run real pinned Watchtower fixture scans
         env:
-          WATCHTOWER_CHECKOUT: "$RUNNER_TEMP/watchtower-pattern"
+          WATCHTOWER_CHECKOUT: "${{ runner.temp }}/watchtower-pattern"
           PYTHON: python3
         run: node tests/integrations/watchtower-fixture.mjs
