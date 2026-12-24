@@ -49,6 +49,7 @@ export interface TriageFinding {
   advisoryId: string;
   source: NormalizedAdvisory["source"];
   sourceEvidenceId: string;
+  sourceEvidenceIds: readonly string[];
   inventorySourceEvidenceId?: string;
   sourceUrl: string;
   sourceRecordSha256: string;
@@ -209,9 +210,10 @@ function makeFinding(
   const identity = entry.identity;
   const inventorySourceEvidenceId = entry.sourceEvidenceId ?? identity.sourceEvidence?.evidenceId ?? snapshot.sourceEvidenceId;
   const subjectId = `${entry.assetId}:${entry.entryId}:${advisory.advisoryId}`;
+  const sourceEvidenceIds = [evidenceId, ...kevEvidenceIds.filter(id => id !== evidenceId)];
   const decision = evaluateDecision({
     subjectId,
-    sourceEvidenceIds: [evidenceId, ...kevEvidenceIds.filter(id => id !== evidenceId)],
+    sourceEvidenceIds,
     unresolvedConflictIds: [],
     hashVerificationFailed: false,
     sourceIdentityUnverified: true,
@@ -232,6 +234,7 @@ function makeFinding(
     advisoryId: advisory.advisoryId,
     source: advisory.source,
     sourceEvidenceId: evidenceId,
+    sourceEvidenceIds,
     ...(inventorySourceEvidenceId ? { inventorySourceEvidenceId } : {}),
     sourceUrl: advisory.canonicalUrl,
     sourceRecordSha256: advisory.rawRecordSha256,
