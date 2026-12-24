@@ -21,6 +21,28 @@ export interface WatchtowerScanRequest {
   maxOutputBytes?: number;
 }
 
+export interface WatchtowerSignal {
+  kind: string;
+  pathOrSource: string;
+  detail: string;
+  weight: number;
+  raw: Record<string, unknown>;
+}
+
+export interface WatchtowerFinding {
+  id: number;
+  score: number;
+  tier: string;
+  guidance: string;
+  signals: WatchtowerSignal[];
+  status: string;
+  createdAt: string;
+  surface: string;
+  tool: string | null;
+  ruleId: string | null;
+  mcpSessionId: string | null;
+}
+
 export interface WatchtowerScanResult {
   adapter: "watchtower-pattern";
   repository: typeof WATCHTOWER_REPOSITORY;
@@ -33,9 +55,10 @@ export interface WatchtowerScanResult {
   startedAt: string;
   finishedAt: string;
   inputPath: string;
-  inputHash: string;
+  inputDescriptorHash: string;
   rawOutput: string;
   outputHash: string;
+  findings: WatchtowerFinding[];
   stderr: string;
   limitations: string[];
 }
@@ -43,28 +66,65 @@ export interface WatchtowerScanResult {
 const LIMITATIONS = [
   "Watchtower findings are heuristic advisory signals, not proof of compromise.",
   "A successful process exit does not prove the scanned asset is safe.",
-  "The adapter preserves CLI output as an opaque source artifact; it does not infer verified severity.",
-  "This adapter does not itself enforce OS-level network isolation, filesystem sandboxing, or CPU/memory quotas.",
+  "Scores and tiers are preserved as producer claims and are not Cryptnode-verified severity.",
+  "The input descriptor hash identifies the requested mode and path; it is not a digest of the target bytes.",
+  "The adapter does not itself enforce OS-level network isolation, filesystem sandboxing, or CPU/memory quotas.",
   "The Watchtower checkout must be an exact, clean checkout of the pinned commit."
 ] as const;
 
-export function buildWatchtowerArgs(mode: WatchtowerMode, targetPath: string): string[] {
+export function buildWatchtowerArgs(mode: WatchtowerMode, targetPath: string, databasePath: string): string[] {
   if (!targetPath.trim()) throw new Error("targetPath is required");
+  if (!databasePath.trim()) throw new Error("databasePath is required");
   const target = resolve(targetPath);
+  const database = resolve(databasePath);
+  const prefix = ["harness.py", "--db", database, "scan"];
   switch (mode) {
-    case "files": return ["harness.py", "scan", target];
-    case "input": return ["harness.py", "scan", "--input", target];
-    case "auth-log": return ["harness.py", "scan", "--auth-log", target];
-    case "mcp-log": return ["harness.py", "scan", "--mcp-log", target];
-    case "music-tree": return ["harness.py", "scan", "--music-scan-dir", target];
-    case "clap-tree": return ["harness.py", "scan", "--clap-scan-dir", target];
-    case "audio-tree": return ["harness.py", "scan", "--audio-scan-dir", target];
-    case "audio-call-log": return ["harness.py", "scan", "--audio-call-log", target];
+    case "files": return [...prefix, target];
+    case "input": return [...prefix, "--input", target];
+    case "auth-log": return [...prefix, "--auth-log", target];
+    case "mcp-log": return [...prefix, "--mcp-log", target];
+    case "music-tree": return [...prefix, "--music-scan-dir", target];
+    case "clap-tree": return [...prefix, "--clap-scan-dir", target];
+    case "audio-tree": return [...prefix, "--audio-scan-dir", target];
+    case "audio-call-log": return [...prefix, "--audio-call-log", target];
     default: {
       const exhaustive: never = mode;
       throw new Error(`Unsupported Watchtower mode: ${String(exhaustive)}`);
     }
   }
+}
+
+export function parseWatchtowerFindings(serialized: string): WatchtowerFinding[] {
+  const value: unknown = JSON.parse(serialized);
+  if (!Array.isArray(value)) throw new Error("Watchtower findings payload must be an array");
+  return value.map((entry: unknown, index: number) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`Invalid finding at index ${index}`);
+    const row = entry as Record<string, unknown>;
+    if (!Number.isSafeInteger(row.id) || typeof row.score !== "number" ||
+        typeof row.tier !== "string" || typeof row.guidance !== "string" ||
+        typeof row.status !== "string" || typeof row.created_at !== "string" ||
+        typeof row.surface !== "string" || !Array.isArray(row.signals)) {
+      throw new Error(`Finding schema mismatch at index ${index}`);
+    }
+    const signals = row.signals.map((signal: unknown, signalIndex: number): WatchtowerSignal => {
+      if (!signal || typeof signal !== "object" || Array.isArray(signal)) throw new Error(`Invalid signal ${signalIndex} in finding ${index}`);
+      const item = signal as Record<string, unknown>;
+      if (typeof item.kind !== "string" || typeof item.path_or_source !== "string" ||
+          typeof item.detail !== "string" || typeof item.weight !== "number" ||
+          !item.raw || typeof item.raw !== "object" || Array.isArray(item.raw)) {
+        throw new Error(`Signal schema mismatch at finding ${index}, signal ${signalIndex}`);
+      }
+      return { kind: item.kind, pathOrSource: item.path_or_source, detail: item.detail,
+        weight: item.weight, raw: item.raw as Record<string, unknown> };
+    });
+    return {
+      id: row.id as number, score: row.score, tier: row.tier, guidance: row.guidance,
+      signals, status: row.status, createdAt: row.created_at, surface: row.surface,
+      tool: typeof row.tool === "string" ? row.tool : null,
+      ruleId: typeof row.rule_id === "string" ? row.rule_id : null,
+      mcpSessionId: typeof row.mcp_session_id === "string" ? row.mcp_session_id : null
+    };
+  });
 }
 
 function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number, maxOutputBytes: number): Promise<{ code: number | null; stdout: string; stderr: string; status: "completed" | "error" | "timeout" | "output_limit" }> {
@@ -81,17 +141,10 @@ function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEn
       clearTimeout(timer);
       resolvePromise({ code, stdout: Buffer.concat(stdout).toString("utf8"), stderr: Buffer.concat(stderr).toString("utf8"), status });
     };
-    const timer = setTimeout(() => {
-      status = "timeout";
-      child.kill("SIGKILL");
-    }, timeoutMs);
+    const timer = setTimeout(() => { status = "timeout"; child.kill("SIGKILL"); }, timeoutMs);
     const collect = (bucket: Buffer[]) => (chunk: Buffer) => {
       bytes += chunk.length;
-      if (bytes > maxOutputBytes) {
-        status = "output_limit";
-        child.kill("SIGKILL");
-        return;
-      }
+      if (bytes > maxOutputBytes) { status = "output_limit"; child.kill("SIGKILL"); return; }
       bucket.push(chunk);
     };
     child.stdout.on("data", collect(stdout));
@@ -106,6 +159,20 @@ function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEn
   });
 }
 
+const EXPORT_FINDINGS = [
+  "import json, sqlite3, sys",
+  "db = sqlite3.connect(sys.argv[1])",
+  "db.row_factory = sqlite3.Row",
+  "rows = db.execute('SELECT id, score, tier, guidance, signals, status, created_at, surface, tool, rule_id, mcp_session_id FROM findings ORDER BY id').fetchall()",
+  "out = []",
+  "for row in rows:",
+  "    item = dict(row)",
+  "    item['signals'] = json.loads(item['signals'])",
+  "    out.append(item)",
+  "print(json.dumps(out, separators=(',', ':'), ensure_ascii=False))",
+  "db.close()"
+].join("\n");
+
 export async function runWatchtowerScan(request: WatchtowerScanRequest): Promise<WatchtowerScanResult> {
   if (!request.checkoutPath.trim()) throw new Error("checkoutPath is required");
   const timeoutMs = request.timeoutMs ?? 60_000;
@@ -117,13 +184,15 @@ export async function runWatchtowerScan(request: WatchtowerScanRequest): Promise
   const target = resolve(request.targetPath);
   const startedAt = new Date().toISOString();
   const executionId = randomUUID();
-  const inputHash = createHash("sha256").update(JSON.stringify({ mode: request.mode, target })).digest("hex");
+  const inputDescriptorHash = createHash("sha256").update(JSON.stringify({ mode: request.mode, target })).digest("hex");
   const tempHome = await mkdtemp(join(tmpdir(), "cryptnode-watchtower-"));
+  const databasePath = join(tempHome, "watchtower.db");
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: tempHome, USERPROFILE: tempHome, TMPDIR: tempHome, TMP: tempHome, TEMP: tempHome, SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1" };
   let status: WatchtowerScanResult["status"] = "error";
   let exitCode: number | null = null;
   let rawOutput = "";
   let stderr = "";
+  let findings: WatchtowerFinding[] = [];
   try {
     const git = await run("git", ["rev-parse", "HEAD"], checkout, env, 10_000, 16_384);
     if (git.status !== "completed" || git.code !== 0 || git.stdout.trim() !== WATCHTOWER_PIN) {
@@ -135,18 +204,27 @@ export async function runWatchtowerScan(request: WatchtowerScanRequest): Promise
         status = "pin_mismatch";
         stderr = "Watchtower checkout is dirty or its Git status could not be verified.";
       } else {
-        const args = buildWatchtowerArgs(request.mode, target);
+        const args = buildWatchtowerArgs(request.mode, target, databasePath);
         const result = await run(request.pythonExecutable ?? "python3", args, checkout, env, timeoutMs, maxOutputBytes);
         exitCode = result.code;
         rawOutput = result.stdout;
         stderr = result.stderr;
         status = result.status === "completed" && result.code === 0 ? "completed" : result.status;
         if (result.status === "completed" && result.code !== 0) status = "error";
+        if (status === "completed") {
+          const exported = await run(request.pythonExecutable ?? "python3", ["-c", EXPORT_FINDINGS, databasePath], checkout, env, 10_000, maxOutputBytes);
+          if (exported.status !== "completed" || exported.code !== 0) {
+            status = exported.status === "completed" ? "error" : exported.status;
+            stderr = [stderr, exported.stderr || "Could not export Watchtower SQLite findings."].filter(Boolean).join("\n");
+          } else {
+            findings = parseWatchtowerFindings(exported.stdout);
+          }
+        }
       }
     }
   } catch (error) {
     status = "error";
-    stderr = error instanceof Error ? error.message : "Watchtower process could not be started.";
+    stderr = error instanceof Error ? error.message : "Watchtower process or result parsing failed.";
   } finally {
     await rm(tempHome, { recursive: true, force: true });
   }
@@ -155,9 +233,9 @@ export async function runWatchtowerScan(request: WatchtowerScanRequest): Promise
     adapter: "watchtower-pattern", repository: WATCHTOWER_REPOSITORY,
     producerVersion: WATCHTOWER_VERSION, producerCommit: WATCHTOWER_PIN,
     executionId, advisoryOnly: true, status, exitCode, startedAt, finishedAt,
-    inputPath: target, inputHash, rawOutput,
+    inputPath: target, inputDescriptorHash, rawOutput,
     outputHash: createHash("sha256").update(rawOutput).digest("hex"),
-    stderr, limitations: [...LIMITATIONS]
+    findings, stderr, limitations: [...LIMITATIONS]
   };
 }
 

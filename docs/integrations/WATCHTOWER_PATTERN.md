@@ -7,16 +7,16 @@
 **Integration:** `src/integrations/watchtower`  
 **Authority:** Advisory-only
 
-## What is integrated
+## Structured evidence ingestion
 
-Cryptnode provides a TypeScript process adapter that invokes the existing Watchtower Python CLI from a separately checked-out, exact, clean pinned source tree. It supports the upstream read-only scan surfaces: file-integrity, input anomaly, authentication log, MCP request log, static DAW/skill tree, CLAP bundle inventory, WAV/audio tree, and audio-call log scans.
+The adapter invokes the upstream CLI using the documented argument order, supplies a per-run SQLite database path before the `scan` subcommand, and exports the resulting `findings` rows from that temporary database. It validates the JSON payload and maps producer fields into typed Cryptnode observations while preserving each signal's raw producer data.
 
-The adapter uses argument arrays with `shell: false`, validates the pinned Git commit and clean working tree before execution, gives the child process an isolated temporary home directory, bounds execution time and captured output, and hashes the request descriptor and raw stdout. Raw output is preserved as an opaque artifact; this first integration does not pretend the human-readable CLI output is a normalized machine-readable finding schema.
+The original CLI stdout is retained as a separate source artifact. The normalized `findings` collection is not a Cryptnode-verified severity assessment: producer scores, tiers, guidance, and signal weights remain attributed to Watchtower. Empty findings are a valid completed scan only when the CLI and database export both complete successfully.
 
 ## Usage
 
 ```ts
-import { runWatchtowerScan } from "@ljrseals-dev/cryptnode";
+import { runWatchtowerScan } from "@ljrseals-dev/cryptnode/watchtower";
 
 const result = await runWatchtowerScan({
   checkoutPath: "/opt/watchtower-pattern",
@@ -25,16 +25,23 @@ const result = await runWatchtowerScan({
   timeoutMs: 60_000,
   maxOutputBytes: 2 * 1024 * 1024
 });
+
+if (result.status === "completed") {
+  for (const finding of result.findings) {
+    // Store as advisory evidence with producer identity and raw source retained.
+  }
+}
 ```
 
 Supported modes: `files`, `input`, `auth-log`, `mcp-log`, `music-tree`, `clap-tree`, `audio-tree`, and `audio-call-log`.
 
 ## Trust and execution boundary
 
-- Every result contains `advisoryOnly: true`, producer identity, pinned commit, execution ID, timestamps, input descriptor hash, raw output hash, exit code, and limitations.
-- A successful scan means only that the CLI completed successfully. It does not mean the target is safe or clean.
-- Timeout, output cap, nonzero exit, missing Python, or pin/working-tree mismatch must be handled as an error/unknown result. Never map them to CLEAN.
-- The adapter does not parse human-readable output into verified severity, incident status, or policy decisions.
+- Every result contains `advisoryOnly: true`, producer identity, pinned commit, execution ID, timestamps, input descriptor hash, raw stdout hash, and typed producer findings.
+- The input descriptor hash covers the mode and canonical path. It is not a hash of the target file or directory contents.
+- A successful process means only that the CLI and findings export completed successfully. It does not mean the target is safe or clean.
+- Timeout, output cap, nonzero exit, missing Python, malformed database output, or pin/working-tree mismatch must remain an error/unknown result. Never map them to CLEAN.
+- Scores, tiers, guidance, and signal weights are producer claims, not Cryptnode-verified severity or proof of compromise.
 - Watchtower remains a separate Python process; no Python modules are imported into Cryptnode's Node.js runtime.
 - The adapter does not itself enforce OS-level network isolation, filesystem sandboxing, CPU/memory quotas, or immutable evidence storage. Deploy it inside an externally enforced offline, least-privilege sandbox before processing untrusted inputs.
 - Use only explicitly authorized local paths. Do not pass secrets, credentials, cookies, or unrestricted user-home directories by default.
@@ -42,8 +49,8 @@ Supported modes: `files`, `input`, `auth-log`, `mcp-log`, `music-tree`, `clap-tr
 
 ## Upstream behavior
 
-Watchtower is used as supplied at the pinned commit. This integration does not modify the upstream repository or require upstream source remediation. Its detection limitations remain upstream limitations and are carried into the Cryptnode result.
+Watchtower is used as supplied at the pinned commit. This integration does not modify the upstream repository.
 
 ## Verification status
 
-The source and integration design were reviewed through GitHub. Unless CI reports otherwise, code must be treated as **WRITTEN — NOT COMPILED/RUN**. Build, typecheck, unit-test, and CI evidence must be recorded against the integration pull request.
+This milestone adds structured SQLite-backed finding ingestion. Build, typecheck, tests, and benign-fixture execution are pending CI and runtime validation.
