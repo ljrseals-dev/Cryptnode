@@ -4,7 +4,7 @@
 **Repository:** https://github.com/ljrseals-dev/watchtower-pattern  
 **Pinned source SHA:** 057289c1d75f5ed2cfd94124aecc8fcb98eee8b5  
 **License observed:** MIT (tracked LICENSE inspected)  
-**Status:** A0/A1 evidence collection started; full A0-A10 NOT RUN  
+**Status:** A0/A1 PARTIAL; A2/A3 STATIC REVIEW PARTIAL; executable validation and A4-A10 NOT RUN  
 **Role:** Read-only detection signals and human-review workflow
 
 ## Architectural boundary
@@ -29,8 +29,8 @@ Watchtower's human review remains a distinct source event. Cryptnode must preser
 |---|---|---|
 | A0 | Verify repository identity, default branch, exact source SHA, source files and history | PARTIAL — metadata/files fetched; independent checkout not run |
 | A1 | Review MIT text, source headers, dependency/SBOM and attribution obligations | PARTIAL — LICENSE text inspected; dependency/SBOM review NOT RUN |
-| A2 | Inspect complete harness, scanners, SQLite schema, CLI, adapters, docs and data flow | NOT RUN |
-| A3 | Review path traversal, symlinks, file races, parser bounds, log injection, database access, audit-chain semantics, purge/retention, privacy and CLI side effects | NOT RUN |
+| A2 | Inspect complete harness, scanners, SQLite schema, CLI, adapters, docs and data flow | PARTIAL — core code statically inspected; complete docs/data-flow review outstanding |
+| A3 | Review path traversal, symlinks, file races, parser bounds, log injection, database access, audit-chain semantics, purge/retention, privacy and CLI side effects | PARTIAL — seven static findings recorded; adversarial execution NOT RUN |
 | A4 | Build/package or install in isolated offline environment | NOT RUN |
 | A5 | Run all upstream tests on supported Python versions | NOT RUN |
 | A6 | Add adversarial tests and independently execute them | NOT RUN |
@@ -80,8 +80,12 @@ The adapter must not import Watchtower into Cryptnode's Node.js process. Do not 
 - Missing executable, timeout, nonzero exit, malformed output, and pin mismatch must produce UNKNOWN/ERROR, never CLEAN.
 - Hash match must be labeled integrity-only, never truth or source authenticity.
 
+## A2/A3 static review result
+
+See `docs/acceptance/WATCHTOWER_STATIC_REVIEW.md`. Seven static findings were recorded: nested symlink scope escape, unbounded input/tree processing, local SQLite audit-chain rewrite limitations, unvalidated baseline JSON, silent malformed MCP JSONL drops, incomplete RF64 parsing, and output/privacy controls. These are code-review observations, not reproduced exploits. The report includes positive observations and explicit remediation requirements.
+
 ## Acceptance decision
 
-**Current decision: NOT RUN / NOT ACCEPTED.** A0 identity evidence and A1 tracked MIT license text were inspected, but full stages remain incomplete. No source code has been copied, no adapter has been implemented, and no tests/build/CI have been executed in this task.
+**Current decision: NOT ACCEPTED / BLOCKED pending remediation and execution evidence.** A0 identity and A1 tracked MIT license are partially inspected. A2/A3 are partial static reviews only. No source code has been copied, no adapter has been implemented, and no build/test/adversarial/CI execution has been performed.
 
 Promotion requires A0–A9 evidence, an immutable pin, documented restrictions, independent falsification, and human A10 approval.
