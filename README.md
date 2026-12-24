@@ -32,7 +32,7 @@ Bug-Tracer remains research-only and excluded from runtime dependencies pending 
 Cryptnode can invoke a separately checked-out, pinned Watchtower CLI for file, input, authentication, MCP, DAW/skill, CLAP, WAV/audio, and audio-call scans. Results are advisory-only and retain raw output and provenance. The adapter does not autonomously block, delete, quarantine, remediate, or contact third parties. See `docs/integrations/WATCHTOWER_PATTERN.md`.
 
 ## Status
-Foundation scaffold plus the Watchtower integration implementation. Build, typecheck, tests, and sandbox execution are pending until confirmed by CI. No production readiness is claimed. See `docs/audit/IMPLEMENTATION_GAPS.md` and `docs/acceptance/PR1-IMPLEMENTATION-STATUS.md`.
+Foundation scaffold plus pinned Watchtower advisory integration, structured evidence ingestion, and explicit scan-scope checks. Cryptnode CI build/typecheck/tests pass; the pinned Watchtower positive/negative fixture integration passes on GitHub Actions. Dependency audit is clean with Vitest 5.1.2. A committed lockfile and production-grade OS sandbox remain outstanding. No production readiness is claimed. See `docs/audit/IMPLEMENTATION_GAPS.md` and `docs/acceptance/PR1-IMPLEMENTATION-STATUS.md`.
 
 ## License
 See LICENSE and NOTICE.md. Third-party code must not be copied or linked into runtime paths until license and provenance are reviewed.
