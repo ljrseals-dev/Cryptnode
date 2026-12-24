@@ -12,6 +12,7 @@ export interface AdvisoryVersionRange {
   ecosystem?: string;
   packageName?: string;
   cpeCriteria?: string;
+  version?: string;
   introduced?: string;
   fixed?: string;
   lastAffected?: string;
@@ -100,13 +101,6 @@ function validateContext(context: AdvisoryIngestionContext): void {
   }
   requireIso(context.retrievedAt, "retrievedAt");
   if (!context.licenseTermsNote.trim()) throw new Error("licenseTermsNote is required; use an explicit unknown note when unresolved");
-}
-
-function textAt(value: unknown, path: string): string | undefined {
-  const candidate = string(value);
-  if (candidate) return candidate;
-  if (value !== undefined && value !== null) return undefined;
-  return undefined;
 }
 
 function build(
@@ -352,7 +346,7 @@ export function ingestCveRecord(
         ...(string(version.lessThanOrEqual) ? { versionEndIncluding: string(version.lessThanOrEqual)! } : {}),
         ...(string(version.status) ? { status: string(version.status)! } : {}),
         ...(string(version.versionType) ? { ecosystem: string(version.versionType)! } : {}),
-        introduced: versionValue,
+        version: versionValue,
       });
     }
   }
