@@ -31,7 +31,7 @@ describe("God Hand monitor-only integration", () => {
       await mkdir(checkout);
       await mkdir(configRoot);
       await mkdir(workspaceRoot);
-      await writeFile(replayFile, "{}\\n");
+      await writeFile(replayFile, "{}");
       vi.mocked(spawn).mockClear();
       await expect(runGodHandReplay({
         checkoutPath: checkout, configRoot, replayFile,
