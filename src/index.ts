@@ -25,3 +25,4 @@ export * from "./intelligence/decision-gate.js";
 export * from "./authorization/index.js";
 export * from "./integrations/watchtower/index.js";
 export * from "./integrations/god-hand/index.js";
+export * from "./integrations/registry.js";
