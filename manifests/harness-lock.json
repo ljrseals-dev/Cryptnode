@@ -26,9 +26,20 @@
       "licenseBlob": "43185eb7c89d1834364e317c1ae870c4aa434e77",
       "status": "ACCEPTED WITH RESTRICTIONS",
       "role": "Detection and human review",
-      "permittedMode": ["read-only-advisory-scan"],
-      "blockedMode": ["enforcement", "automatic-remediation", "quarantine", "deletion"],
-      "notes": ["Existing Cryptnode adapter is pinned and fixture-tested.", "Findings are advisory signals, not proof of compromise.", "Adapter-level path checks are not an OS sandbox."]
+      "permittedMode": [
+        "read-only-advisory-scan"
+      ],
+      "blockedMode": [
+        "enforcement",
+        "automatic-remediation",
+        "quarantine",
+        "deletion"
+      ],
+      "notes": [
+        "Existing Cryptnode adapter is pinned and fixture-tested.",
+        "Findings are advisory signals, not proof of compromise.",
+        "Adapter-level path checks are not an OS sandbox."
+      ]
     },
     {
       "id": "GOD-HAND",
@@ -40,9 +51,21 @@
       "licenseBlob": "83700fadbc86683189e5b24f946e02800a4028dc",
       "status": "ACCEPTED WITH RESTRICTIONS",
       "role": "Forensic replay and monitor-only telemetry",
-      "permittedMode": ["offline-replay-monitor"],
-      "blockedMode": ["live-ebpf-activation", "autonomous-containment", "freeze", "revoke", "terminate"],
-      "notes": ["Existing Cryptnode adapter forces replay and monitor mode.", "Fixture evidence is synthetic.", "Hash chaining is not a digital signature or proof of truth."]
+      "permittedMode": [
+        "offline-replay-monitor"
+      ],
+      "blockedMode": [
+        "live-ebpf-activation",
+        "autonomous-containment",
+        "freeze",
+        "revoke",
+        "terminate"
+      ],
+      "notes": [
+        "Existing Cryptnode adapter forces replay and monitor mode.",
+        "Fixture evidence is synthetic.",
+        "Hash chaining is not a digital signature or proof of truth."
+      ]
     },
     {
       "id": "DAWCHECKER",
@@ -55,8 +78,12 @@
       "status": "NOT RUN",
       "role": "Local policy evaluation and durable decision receipts",
       "permittedMode": [],
-      "blockedMode": ["permission-granting-without-cryptnode-authorization"],
-      "notes": ["Candidate only; no Cryptnode adapter or independent integration acceptance."]
+      "blockedMode": [
+        "permission-granting-without-cryptnode-authorization"
+      ],
+      "notes": [
+        "Candidate only; no Cryptnode adapter or independent integration acceptance."
+      ]
     },
     {
       "id": "SHIFT-LEFT",
@@ -69,8 +96,13 @@
       "status": "NOT RUN",
       "role": "Static analysis and deterministic security review",
       "permittedMode": [],
-      "blockedMode": ["self-authorized-write", "unreviewed-self-healing"],
-      "notes": ["Candidate only; require schema and policy boundary review before adapter work."]
+      "blockedMode": [
+        "self-authorized-write",
+        "unreviewed-self-healing"
+      ],
+      "notes": [
+        "Candidate only; require schema and policy boundary review before adapter work."
+      ]
     },
     {
       "id": "APPLE-CIDER",
@@ -83,8 +115,14 @@
       "status": "NOT RUN",
       "role": "Engineering orchestration and specialist work orders",
       "permittedMode": [],
-      "blockedMode": ["self-verification", "unreviewed-agent-write", "implicit-credential-inheritance"],
-      "notes": ["Candidate conductor; independent review and blind replay must remain separate verification roles."]
+      "blockedMode": [
+        "self-verification",
+        "unreviewed-agent-write",
+        "implicit-credential-inheritance"
+      ],
+      "notes": [
+        "Candidate conductor; independent review and blind replay must remain separate verification roles."
+      ]
     },
     {
       "id": "BOY-SCOUTS-AUDIT",
@@ -97,8 +135,13 @@
       "status": "NOT RUN",
       "role": "Independent falsification and audit",
       "permittedMode": [],
-      "blockedMode": ["self-approval", "sole-source-verification"],
-      "notes": ["Candidate auditor; independence must be demonstrated by separate inputs, credentials, and execution context."]
+      "blockedMode": [
+        "self-approval",
+        "sole-source-verification"
+      ],
+      "notes": [
+        "Candidate auditor; independence must be demonstrated by separate inputs, credentials, and execution context."
+      ]
     },
     {
       "id": "PENTEST-AGENT",
@@ -111,8 +154,15 @@
       "status": "NOT RUN",
       "role": "Authorized defensive validation",
       "permittedMode": [],
-      "blockedMode": ["external-target-execution", "exploit-execution", "credential-access", "unscoped-network-activity"],
-      "notes": ["No Cryptnode execution adapter. Any future integration must be lab-only by default and require explicit asset-owner scope."]
+      "blockedMode": [
+        "external-target-execution",
+        "exploit-execution",
+        "credential-access",
+        "unscoped-network-activity"
+      ],
+      "notes": [
+        "No Cryptnode execution adapter. Any future integration must be lab-only by default and require explicit asset-owner scope."
+      ]
     },
     {
       "id": "STACKALIGN",
@@ -125,8 +175,14 @@
       "status": "NOT RUN",
       "role": "EL-family host inspection and guarded administration",
       "permittedMode": [],
-      "blockedMode": ["privileged-host-mutation", "automatic-self-update", "unreviewed-network-bootstrap"],
-      "notes": ["Experimental beta; read-only host inventory is the only proposed initial integration."]
+      "blockedMode": [
+        "privileged-host-mutation",
+        "automatic-self-update",
+        "unreviewed-network-bootstrap"
+      ],
+      "notes": [
+        "Experimental beta; read-only host inventory is the only proposed initial integration."
+      ]
     },
     {
       "id": "OFFLINE-PIPELINE",
@@ -139,8 +195,14 @@
       "status": "NOT RUN",
       "role": "Offline research pipeline and isolated evaluation",
       "permittedMode": [],
-      "blockedMode": ["unverified-host-execution", "network-enabled-guest", "unbounded-model-search"],
-      "notes": ["QEMU and no-host-filesystem claims require independent runtime verification before acceptance."]
+      "blockedMode": [
+        "unverified-host-execution",
+        "network-enabled-guest",
+        "unbounded-model-search"
+      ],
+      "notes": [
+        "QEMU and no-host-filesystem claims require independent runtime verification before acceptance."
+      ]
     },
     {
       "id": "PROJECT-CANARY",
@@ -153,8 +215,16 @@
       "status": "NOT RUN",
       "role": "Local agent execution and canary/sandbox verification",
       "permittedMode": [],
-      "blockedMode": ["approval-bypass", "production-execution-before-real-sandbox-test", "ledger-claims-without-external-anchor"],
-      "notes": ["README states fake-model testing only and sandbox run not tested.", "Existing AgentOS ledger and whole-card approval lifecycle must be preserved.", "No duplicate ledger or timestamp-only approval adapter."]
+      "blockedMode": [
+        "approval-bypass",
+        "production-execution-before-real-sandbox-test",
+        "ledger-claims-without-external-anchor"
+      ],
+      "notes": [
+        "README states fake-model testing only and sandbox run not tested.",
+        "Existing AgentOS ledger and whole-card approval lifecycle must be preserved.",
+        "No duplicate ledger or timestamp-only approval adapter."
+      ]
     },
     {
       "id": "CODING-AGENT",
@@ -163,12 +233,18 @@
       "revisionKind": "upstream-main-at-review",
       "license": "NOASSERTION",
       "readmeBlob": "988b8ab193d2f2221f05c7b7958b41747b3dca0a",
-      "licenseBlob": "8b9fb1793ace2f156ca40775426f6e32cbc1a1f",
+      "licenseBlob": "8b9fb1793ace2f156cae40775426f6e32cbc1a1f",
       "status": "BLOCKED",
       "role": "Coding/build/test agent",
       "permittedMode": [],
-      "blockedMode": ["vendoring", "source-copy", "binary-redistribution"],
-      "notes": ["Tracked notice states all rights reserved and instructs users to add an explicit license before publishing. No reuse permission inferred."]
+      "blockedMode": [
+        "vendoring",
+        "source-copy",
+        "binary-redistribution"
+      ],
+      "notes": [
+        "Tracked notice states all rights reserved and instructs users to add an explicit license before publishing. No reuse permission inferred."
+      ]
     },
     {
       "id": "BUG-TRACER",
@@ -180,9 +256,18 @@
       "licenseBlob": "45533e44b3e147470afd28530053c012e4a385ca",
       "status": "RESEARCH ONLY",
       "role": "PQC implementation hardening research",
-      "permittedMode": ["read-only-reference"],
-      "blockedMode": ["vendoring", "production-cryptography", "key-protection-claims"],
-      "notes": ["Tracked license notice is proprietary/all rights reserved.", "README states high-level ML-KEM API contains placeholders and is not production cryptography."]
+      "permittedMode": [
+        "read-only-reference"
+      ],
+      "blockedMode": [
+        "vendoring",
+        "production-cryptography",
+        "key-protection-claims"
+      ],
+      "notes": [
+        "Tracked license notice is proprietary/all rights reserved.",
+        "README states high-level ML-KEM API contains placeholders and is not production cryptography."
+      ]
     }
   ]
 }
