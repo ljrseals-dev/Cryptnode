@@ -68,13 +68,14 @@ export function validateHarnessLock(value: unknown): HarnessLock {
     throw new Error("Harness lock targetBase must identify main and a 40-character commit SHA");
   }
   if (!isRecord(value.policy)) throw new Error("Harness lock policy is required");
+  const policy = value.policy;
   const requiredPolicy = [
     "requireImmutableCommit", "requireLicenseFileEvidence", "requireIndependentAcceptance",
     "integrityDoesNotEstablishTruth", "upstreamSourceIsUntrustedData",
     "noImplicitPermissionInheritance", "unknownAdaptersDenied"
   ] as const;
-  if (value.policy.defaultStatus !== "NOT RUN" ||
-      requiredPolicy.some(key => value.policy![key] !== true)) {
+  if (policy.defaultStatus !== "NOT RUN" ||
+      requiredPolicy.some(key => policy[key] !== true)) {
     throw new Error("Harness lock policy must remain fail-closed");
   }
   if (!Array.isArray(value.entries) || value.entries.length === 0) {
